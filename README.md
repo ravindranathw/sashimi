@@ -1,0 +1,131 @@
+# no-estimates
+
+A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast** — following **#NoEstimates** (Vasco Duarte, Woody Zuill). It slices work small and consistent enough that estimation becomes unnecessary, and forecasts from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
+
+It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads Jira **read-only** through the secure **Atlassian Rovo MCP server**. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
+
+> **No hours, ever.** Forecasts are probability ranges (P50/P85/P95). An opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates — still never hours.
+
+## How it works
+
+The host agent's LLM does the reasoning (and any codebase search); `no-estimates` provides MCP **tools**, **prompts**, and **resumable on-disk state**. A planning run moves through these phases (each tool returns the current phase and the next action so the agent self-drives):
+
+```
+Created → IssueFetched → ComplexityAssessed → SimilarWorkGathered → ReposRecorded
+→ StoriesProposed → AcceptanceCriteriaDrafted → InThreeAmigosReview (loop)
+→ StoriesAccepted → Forecasted → (PointsEstimated) → (Exported) → Completed
+```
+
+1. **Begin** — fetch & snapshot the ticket via Rovo.
+2. **Assess complexity** — *simple* (host LLM general knowledge) vs *needs_research* (past work + codebase).
+3. **Find similar work** — live JQL via Rovo → resolved tickets with cycle times + candidate experts.
+4. **Record repos** — so the agent can search code and identify experts from git history.
+5. **Propose stories** — sliced to ≤1–3 days; each gets a size flag and split suggestions from a cycle-time heuristic.
+6. **Acceptance criteria** + **three-amigos** refine/verify loop.
+7. **Accept** stories (blocked until criteria verified and questions resolved).
+8. **Forecast** — Monte Carlo over throughput → P50/P85/P95 working days / dates (or "how many by a date").
+9. *(estimates mode)* **Estimate points** — 1–3 per story.
+10. **Export** the plan to a document.
+
+**Answer-then-ask:** open questions are first answered from past work and the recorded codebases; only if still unresolved does the tool surface the likely **expert** (ranked from git history + ticket history) to relay to.
+
+## Solution layout
+
+| Project | Role |
+| --- | --- |
+| `NoEstimates.Core` | All logic — ticketing, Rovo client, persistence, workflow engine, planning, experts, forecasting, export. Fully unit-tested. |
+| `NoEstimates.Mcp` | MCP **server** adapter (stdio): tools + prompts + DI composition. |
+| `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. |
+| `tests/*` | xUnit suites (185 tests), plus an opt-in live-Rovo integration suite. |
+
+Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` — Jira/Rovo today; Azure DevOps / GitHub Issues later, no Core changes).
+
+## Build & test
+
+Requires the .NET SDK (pinned via `global.json`; targets **net8.0**).
+
+```bash
+dotnet build NoEstimates.sln
+dotnet test NoEstimates.sln
+```
+
+## Configuration
+
+Set via environment variables (the MCP server and CLI read the same ones):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NOESTIMATES_STATE_ROOT` | `./.noestimates` | Where resumable state is written. |
+| `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. |
+| `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
+| `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
+| `ROVO_CLOUD_ID` | — | Atlassian cloud id to scope reads to. |
+| `ATLASSIAN_API_TOKEN` | — | Bearer token (api_token mode). Never logged or persisted to state. |
+| `ATLASSIAN_USER_EMAIL` | — | Optional, for some endpoints. |
+
+Secrets are never logged (redacted in errors), sent over HTTPS only, and stored at rest via `ISecretStore` (Windows DPAPI; file fallback). Tokens are never written to the state folder. Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
+
+### Use from a host agent (e.g. Claude Code)
+
+```jsonc
+{
+  "mcpServers": {
+    "no-estimates": {
+      "command": "dotnet",
+      "args": ["run", "--project", "src/NoEstimates.Mcp/NoEstimates.Mcp.csproj"],
+      "env": {
+        "NOESTIMATES_STATE_ROOT": "${workspaceFolder}/.noestimates",
+        "ROVO_AUTH_MODE": "api_token",
+        "ROVO_CLOUD_ID": "<atlassian-cloud-id>",
+        "ATLASSIAN_API_TOKEN": "<token>"
+      }
+    }
+  }
+}
+```
+
+Start the workflow with the `noestimates_workflow_guide` prompt, then call `noestimates_begin`.
+
+### CLI
+
+The CLI handles the non-LLM steps; story slicing and three-amigos refinement are driven by a host agent.
+
+```bash
+noestimates begin PROJ-123 [--estimates]
+noestimates status PROJ-123
+noestimates resume PROJ-123
+noestimates list
+noestimates forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
+noestimates export PROJ-123 --format md|txt|docx|xlsx [--out path]
+```
+
+## On-disk state
+
+```
+<StateRoot>/epics/PROJ-123/
+  epic.json   canonical state (source of truth, schemaVersion)
+  epic.md     regenerated human mirror
+  phase.json  {phase, nextAction, updatedAt} for fast resume/list
+  .lock       advisory lock (reclaimed if stale)
+  exports/    generated documents
+<StateRoot>/index.json   rebuildable epic list
+```
+
+All writes are atomic (temp file + move) and idempotent, so a crash never corrupts state and any step can be resumed.
+
+## MCP tool surface
+
+Lifecycle: `noestimates_begin`, `noestimates_status`, `noestimates_resume`, `noestimates_list`.
+Planning: `noestimates_assess_complexity`, `noestimates_find_similar_work`, `noestimates_record_repos`, `noestimates_propose_stories`, `noestimates_set_acceptance_criteria`, `noestimates_verify_criterion`, `noestimates_refine_story`, `noestimates_record_open_question`, `noestimates_recommend_answer`, `noestimates_accept_story`.
+Forecast: `noestimates_forecast`, `noestimates_estimate_points`, `noestimates_forecast_explain`.
+Export: `noestimates_export`.
+Prompts: `noestimates_workflow_guide`, `noestimates_slicing_rubric`, `noestimates_three_amigos`, `noestimates_answer_then_ask`, `noestimates_forecast_explainer`.
+
+## Live Rovo integration tests (opt-in)
+
+The integration suite no-ops unless configured:
+
+```bash
+NOESTIMATES_IT=1 ATLASSIAN_API_TOKEN=<token> ROVO_CLOUD_ID=<id> NOESTIMATES_IT_ISSUE=PROJ-123 \
+  dotnet test tests/NoEstimates.Integration.Tests
+```

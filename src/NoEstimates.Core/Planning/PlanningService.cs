@@ -1,0 +1,289 @@
+using NoEstimates.Core.Domain;
+using NoEstimates.Core.Experts;
+using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Slicing;
+using NoEstimates.Core.Ticketing;
+using NoEstimates.Core.Workflow;
+
+namespace NoEstimates.Core.Planning;
+
+/// <inheritdoc />
+public sealed class PlanningService : IPlanningService
+{
+    private readonly IWorkflowEngine _engine;
+    private readonly IPastWorkProvider _pastWork;
+    private readonly IExpertFinder _experts;
+
+    public PlanningService(IWorkflowEngine engine, IPastWorkProvider pastWork, IExpertFinder experts)
+    {
+        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
+        _pastWork = pastWork ?? throw new ArgumentNullException(nameof(pastWork));
+        _experts = experts ?? throw new ArgumentNullException(nameof(experts));
+    }
+
+    public Task<EpicState> AssessComplexityAsync(
+        IssueKey key, string complexity, string? rationale, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(complexity);
+        return _engine.AdvanceAsync(
+            key,
+            Phase.ComplexityAssessed,
+            s => s with { Complexity = complexity, ComplexityRationale = rationale },
+            cancellationToken);
+    }
+
+    public async Task<EpicState> FindSimilarWorkAsync(
+        IssueKey key, FindSimilarWorkRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var state = await _engine.ResumeAsync(key, cancellationToken).ConfigureAwait(false);
+        var ticket = state.Ticket
+            ?? throw new InvalidOperationException($"Ticket for {key.Value} has not been fetched.");
+
+        var criteria = SimilarityCriteriaFactory.FromTicket(
+            ticket, request.ExtraTerms, request.Labels, request.Components, request.MaxResults);
+        var samples = await _pastWork.FindSimilarWorkAsync(criteria, cancellationToken).ConfigureAwait(false);
+
+        return await _engine.AdvanceAsync(
+            key,
+            Phase.SimilarWorkGathered,
+            s => s with { SimilarWork = samples, SimilarWorkCriteria = criteria },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<EpicState> RecordReposAsync(
+        IssueKey key, IReadOnlyList<Repo> repos, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(repos);
+        return _engine.AdvanceAsync(
+            key, Phase.ReposRecorded, s => s with { Repos = repos.ToList() }, cancellationToken);
+    }
+
+    public Task<EpicState> ProposeStoriesAsync(
+        IssueKey key, IReadOnlyList<StoryDraft> stories, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stories);
+
+        return _engine.AdvanceAsync(
+            key,
+            Phase.StoriesProposed,
+            s =>
+            {
+                var built = new List<Story>(stories.Count);
+                var index = 1;
+                foreach (var draft in stories)
+                {
+                    var (flag, splits) = StoryHeuristics.Evaluate(draft.Title, draft.Intent, s.SimilarWork);
+                    built.Add(new Story
+                    {
+                        Id = $"S{index++}",
+                        Title = draft.Title,
+                        Intent = draft.Intent,
+                        SizeFlag = flag,
+                        SplitSuggestions = splits,
+                    });
+                }
+
+                return s with { Stories = built };
+            },
+            cancellationToken);
+    }
+
+    public Task<EpicState> SetAcceptanceCriteriaAsync(
+        IssueKey key, string storyId, IReadOnlyList<string> criteria, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        return _engine.AdvanceToAtLeastAsync(
+            key,
+            Phase.AcceptanceCriteriaDrafted,
+            s =>
+            {
+                var story = FindStory(s, storyId);
+                var acs = criteria
+                    .Select((text, i) => new AcceptanceCriterion { Id = $"{storyId}-AC{i + 1}", Text = text })
+                    .ToList();
+                return ReplaceStory(s, story with { AcceptanceCriteria = acs });
+            },
+            cancellationToken);
+    }
+
+    public Task<EpicState> VerifyCriterionAsync(
+        IssueKey key, string storyId, string criterionId, AcceptanceStatus status, string? verifiedBy,
+        CancellationToken cancellationToken = default)
+    {
+        return _engine.AdvanceToAtLeastAsync(
+            key,
+            Phase.InThreeAmigosReview,
+            s =>
+            {
+                var story = FindStory(s, storyId);
+                var found = false;
+                var acs = story.AcceptanceCriteria
+                    .Select(ac =>
+                    {
+                        if (!string.Equals(ac.Id, criterionId, StringComparison.Ordinal))
+                        {
+                            return ac;
+                        }
+
+                        found = true;
+                        return ac with { Status = status, VerifiedBy = verifiedBy };
+                    })
+                    .ToList();
+
+                if (!found)
+                {
+                    throw new CriterionNotFoundException(criterionId);
+                }
+
+                return ReplaceStory(s, story with { AcceptanceCriteria = acs });
+            },
+            cancellationToken);
+    }
+
+    public Task<EpicState> RefineStoryAsync(
+        IssueKey key, string storyId, StoryChange change, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        return _engine.AdvanceToAtLeastAsync(
+            key,
+            Phase.InThreeAmigosReview,
+            s =>
+            {
+                var story = FindStory(s, storyId);
+                var title = change.Title ?? story.Title;
+                var intent = change.Intent ?? story.Intent;
+                var (flag, splits) = StoryHeuristics.Evaluate(title, intent, s.SimilarWork);
+
+                var acs = change.AcceptanceCriteria is { } texts
+                    ? texts.Select((t, i) => new AcceptanceCriterion { Id = $"{storyId}-AC{i + 1}", Text = t }).ToList()
+                    : story.AcceptanceCriteria;
+
+                return ReplaceStory(s, story with
+                {
+                    Title = title,
+                    Intent = intent,
+                    SizeFlag = flag,
+                    SplitSuggestions = splits,
+                    AcceptanceCriteria = acs,
+                    Accepted = false, // a refined story must be re-accepted
+                });
+            },
+            cancellationToken);
+    }
+
+    public async Task<EpicState> RecordOpenQuestionAsync(
+        IssueKey key, string? storyId, string question, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(question);
+
+        var state = await _engine.ResumeAsync(key, cancellationToken).ConfigureAwait(false);
+
+        // Answer-then-ask: surface candidate experts only as a fallback for human relay.
+        var experts = await _experts.FindExpertsAsync(
+            new ExpertQuery { Repos = state.Repos, SimilarWork = state.SimilarWork },
+            cancellationToken).ConfigureAwait(false);
+
+        var id = $"Q{state.Questions.Count + 1}";
+        var relay = experts.Count > 0 ? $"Ask {experts[0].Name}: {question}" : null;
+        var openQuestion = new OpenQuestion
+        {
+            Id = id,
+            Question = question,
+            StoryId = storyId,
+            CandidateExperts = experts,
+            RelayMessage = relay,
+        };
+
+        return await _engine.UpdateAsync(
+            key, s => s with { Questions = [.. s.Questions, openQuestion] }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<EpicState> RecommendAnswerAsync(
+        IssueKey key, string questionId, AnswerSource foundIn, string? answer, IReadOnlyList<string>? sources,
+        CancellationToken cancellationToken = default)
+    {
+        return _engine.UpdateAsync(
+            key,
+            s =>
+            {
+                var question = FindQuestion(s, questionId);
+                var resolved = foundIn != AnswerSource.None && !string.IsNullOrWhiteSpace(answer);
+                var updated = question with
+                {
+                    AnswerSource = foundIn,
+                    Answer = answer,
+                    Sources = sources ?? [],
+                    Resolved = resolved,
+                };
+                return ReplaceQuestion(s, updated);
+            },
+            cancellationToken);
+    }
+
+    public async Task<EpicState> AcceptStoryAsync(
+        IssueKey key, string storyId, bool force, CancellationToken cancellationToken = default)
+    {
+        var state = await _engine.ResumeAsync(key, cancellationToken).ConfigureAwait(false);
+        var story = FindStory(state, storyId);
+
+        if (!force)
+        {
+            if (story.AcceptanceCriteria.Count == 0 ||
+                story.AcceptanceCriteria.Any(ac => ac.Status != AcceptanceStatus.Verified))
+            {
+                throw new StoryNotReadyException(storyId, "it has missing or unverified acceptance criteria.");
+            }
+
+            if (state.Questions.Any(q => q.StoryId == storyId && !q.Resolved))
+            {
+                throw new StoryNotReadyException(storyId, "it has unresolved open questions.");
+            }
+        }
+
+        // Acceptance happens during review; make sure we're in the review phase first.
+        if (state.Phase == Phase.AcceptanceCriteriaDrafted)
+        {
+            await _engine.AdvanceAsync(key, Phase.InThreeAmigosReview, s => s, cancellationToken).ConfigureAwait(false);
+        }
+
+        var afterAccept = await _engine.UpdateAsync(
+            key,
+            s => ReplaceStory(s, FindStory(s, storyId) with { Accepted = true }),
+            cancellationToken).ConfigureAwait(false);
+
+        // When every story is accepted, the epic is ready to forecast.
+        if (afterAccept.Stories.Count > 0 && afterAccept.Stories.All(st => st.Accepted))
+        {
+            return await _engine.AdvanceAsync(key, Phase.StoriesAccepted, s => s, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return afterAccept;
+    }
+
+    private static Story FindStory(EpicState state, string storyId) =>
+        state.Stories.FirstOrDefault(s => string.Equals(s.Id, storyId, StringComparison.Ordinal))
+        ?? throw new StoryNotFoundException(storyId);
+
+    private static OpenQuestion FindQuestion(EpicState state, string questionId) =>
+        state.Questions.FirstOrDefault(q => string.Equals(q.Id, questionId, StringComparison.Ordinal))
+        ?? throw new QuestionNotFoundException(questionId);
+
+    private static EpicState ReplaceStory(EpicState state, Story updated) => state with
+    {
+        Stories = state.Stories
+            .Select(s => string.Equals(s.Id, updated.Id, StringComparison.Ordinal) ? updated : s)
+            .ToList(),
+    };
+
+    private static EpicState ReplaceQuestion(EpicState state, OpenQuestion updated) => state with
+    {
+        Questions = state.Questions
+            .Select(q => string.Equals(q.Id, updated.Id, StringComparison.Ordinal) ? updated : q)
+            .ToList(),
+    };
+}

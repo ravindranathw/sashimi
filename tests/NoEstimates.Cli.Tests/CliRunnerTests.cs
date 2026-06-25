@@ -1,0 +1,143 @@
+using NoEstimates.Cli;
+using NoEstimates.Core.Domain;
+using NoEstimates.Core.Export;
+using NoEstimates.Core.Forecasting;
+using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Ticketing;
+using NoEstimates.Core.Workflow;
+
+namespace NoEstimates.Cli.Tests;
+
+public class CliRunnerTests : IDisposable
+{
+    private readonly string _root;
+    private readonly WorkflowEngine _engine;
+    private readonly CliRunner _runner;
+
+    public CliRunnerTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "noestimates-cli-tests", Guid.NewGuid().ToString("N"));
+        var store = new FileSystemWorkStateStore(_root);
+        _engine = new WorkflowEngine(store, new FakeTracker());
+        var forecasting = new ForecastService(
+            _engine, new MonteCarloForecaster(new SystemRandomSource(1)), new CycleTimePointEstimator());
+        _runner = new CliRunner(_engine, forecasting, ReportExportService.CreateDefault(), _root);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    private async Task<(int Code, string Out, string Err)> RunAsync(params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await _runner.RunAsync(args, output, error);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    [Fact]
+    public async Task No_args_prints_usage_with_exit_2()
+    {
+        var (code, output, _) = await RunAsync();
+
+        Assert.Equal(2, code);
+        Assert.Contains("Usage:", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Unknown_command_exits_2()
+    {
+        var (code, _, err) = await RunAsync("frobnicate");
+
+        Assert.Equal(2, code);
+        Assert.Contains("unknown command", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Begin_then_status_prints_phase()
+    {
+        var (beginCode, beginOut, _) = await RunAsync("begin", "PROJ-1");
+        Assert.Equal(0, beginCode);
+        Assert.Contains("Started planning PROJ-1", beginOut, StringComparison.Ordinal);
+
+        var (statusCode, statusOut, _) = await RunAsync("status", "PROJ-1");
+        Assert.Equal(0, statusCode);
+        Assert.Contains("IssueFetched", statusOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Begin_with_estimates_flag_enables_estimates_mode()
+    {
+        await RunAsync("begin", "PROJ-2", "--estimates");
+        var (_, output, _) = await RunAsync("status", "PROJ-2");
+
+        Assert.Contains("estimates:   on", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Resume_unknown_epic_exits_1()
+    {
+        var (code, _, err) = await RunAsync("resume", "ZZ-9");
+
+        Assert.Equal(1, code);
+        Assert.Contains("error:", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Invalid_key_exits_1()
+    {
+        var (code, _, err) = await RunAsync("status", "not-a-key!");
+
+        Assert.Equal(1, code);
+        Assert.Contains("error:", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Export_writes_a_markdown_file()
+    {
+        await SeedForecastableAsync("PROJ-3");
+
+        var (code, output, _) = await RunAsync("export", "PROJ-3", "--format", "md");
+
+        Assert.Equal(0, code);
+        Assert.Contains("Exported PROJ-3", output, StringComparison.Ordinal);
+        var path = Path.Combine(_root, "epics", "PROJ-3", "exports", "plan.md");
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task List_shows_started_epics()
+    {
+        await RunAsync("begin", "PROJ-1");
+
+        var (code, output, _) = await RunAsync("list");
+
+        Assert.Equal(0, code);
+        Assert.Contains("PROJ-1", output, StringComparison.Ordinal);
+    }
+
+    private async Task SeedForecastableAsync(string key)
+    {
+        var store = new FileSystemWorkStateStore(_root);
+        await store.SaveAsync(new EpicState
+        {
+            EpicKey = IssueKey.Parse(key),
+            Phase = Phase.StoriesAccepted,
+            Ticket = new Ticket { Key = IssueKey.Parse(key), Summary = "Seeded epic" },
+            Stories = [new Story { Id = "S1", Title = "do it", Accepted = true }],
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            UpdatedAt = DateTimeOffset.UnixEpoch,
+        });
+    }
+
+    private sealed class FakeTracker : IIssueTracker
+    {
+        public Task<Ticket> GetTicketAsync(IssueKey key, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new Ticket { Key = key, Summary = "CLI test epic", IssueType = "Epic" });
+    }
+}

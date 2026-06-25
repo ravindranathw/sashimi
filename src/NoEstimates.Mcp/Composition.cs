@@ -1,0 +1,74 @@
+using Microsoft.Extensions.DependencyInjection;
+using NoEstimates.Core.Auth;
+using NoEstimates.Core.Experts;
+using NoEstimates.Core.Export;
+using NoEstimates.Core.Forecasting;
+using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Planning;
+using NoEstimates.Core.Rovo;
+using NoEstimates.Core.Ticketing;
+using NoEstimates.Core.Ticketing.Jira;
+using NoEstimates.Core.Workflow;
+
+namespace NoEstimates.Mcp;
+
+/// <summary>Wires the full Core object graph for the MCP server. Rovo connectivity is lazy.</summary>
+public static class Composition
+{
+    public static IServiceCollection AddNoEstimates(this IServiceCollection services, ServerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        services.AddSingleton(options);
+        services.AddSingleton(options.Rovo);
+        services.AddSingleton<IClock>(SystemClock.Instance);
+
+        // Auth: a real token in API-token mode; otherwise a provider that fails clearly if actually used.
+        if (!string.IsNullOrWhiteSpace(options.ApiToken))
+        {
+            services.AddSingleton<ITokenProvider>(new ApiTokenProvider(options.ApiToken));
+        }
+        else
+        {
+            services.AddSingleton<ITokenProvider, MissingTokenProvider>();
+        }
+
+        // Rovo client + Jira backend (read-only).
+        services.AddSingleton<IRovoClient>(sp =>
+            new RovoMcpClient(options.Rovo, sp.GetRequiredService<ITokenProvider>()));
+        services.AddSingleton(sp => new JiraRovoGateway(sp.GetRequiredService<IRovoClient>(), options.Rovo));
+        services.AddSingleton<IIssueTracker>(sp => new JiraRovoIssueTracker(sp.GetRequiredService<JiraRovoGateway>()));
+        services.AddSingleton<IPastWorkProvider>(sp => new JiraRovoPastWorkProvider(sp.GetRequiredService<JiraRovoGateway>()));
+
+        // Persistence + workflow.
+        services.AddSingleton<IWorkStateStore>(sp =>
+            new FileSystemWorkStateStore(options.StateRoot, sp.GetRequiredService<IClock>()));
+        services.AddSingleton<IWorkflowEngine, WorkflowEngine>();
+
+        // Experts: git history + ticket history.
+        services.AddSingleton<IGitLogReader, GitCommandLogReader>();
+        services.AddSingleton<IExpertFinder>(sp => new ExpertRecommender(
+            new GitHistoryExpertFinder(sp.GetRequiredService<IGitLogReader>()),
+            new TicketHistoryExpertFinder()));
+
+        // Planning + forecasting.
+        services.AddSingleton<IPlanningService, PlanningService>();
+        services.AddSingleton<IForecaster>(_ => new MonteCarloForecaster(new SystemRandomSource()));
+        services.AddSingleton<CycleTimePointEstimator>();
+        services.AddSingleton<IForecastService, ForecastService>();
+
+        // Export.
+        services.AddSingleton(_ => ReportExportService.CreateDefault());
+
+        return services;
+    }
+}
+
+/// <summary>Fails with a clear message when a Rovo token is needed but none was configured.</summary>
+internal sealed class MissingTokenProvider : ITokenProvider
+{
+    public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException(
+            "No Atlassian token configured. Set ATLASSIAN_API_TOKEN (api_token mode) " +
+            "or use ROVO_AUTH_MODE=oauth with ROVO_TRANSPORT=mcp-remote.");
+}

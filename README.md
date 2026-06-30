@@ -2,7 +2,7 @@
 
 A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast** — following **#NoEstimates** (Vasco Duarte, Woody Zuill). It slices work small and consistent enough that estimation becomes unnecessary, and forecasts from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
 
-It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads Jira **read-only** through the secure **Atlassian Rovo MCP server**. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
+It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
 
 > **No hours, ever.** Forecasts are probability ranges (P50/P85/P95). An opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates — still never hours.
 
@@ -38,7 +38,7 @@ Created → IssueFetched → ComplexityAssessed → SimilarWorkGathered → Repo
 | `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. |
 | `tests/*` | xUnit suites (185 tests), plus an opt-in live-Rovo integration suite. |
 
-Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` — Jira/Rovo today; Azure DevOps / GitHub Issues later, no Core changes).
+Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` — live Jira/Rovo and a downloaded Excel backlog today; Azure DevOps / GitHub Issues later, no Core changes).
 
 ## Build & test
 
@@ -56,6 +56,8 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NOESTIMATES_STATE_ROOT` | `./.noestimates` | Where resumable state is written. |
+| `NOESTIMATES_TICKET_SOURCE` | `rovo` | `rovo` (live) or `excel` (downloaded backlog). Inferred as `excel` if `NOESTIMATES_BACKLOG_FILE` is set. |
+| `NOESTIMATES_BACKLOG_FILE` | — | Path to a Jira backlog export (`.xlsx`) used in `excel` mode. No Atlassian token needed. |
 | `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. |
 | `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
 | `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
@@ -84,6 +86,8 @@ Secrets are never logged (redacted in errors), sent over HTTPS only, and stored 
 }
 ```
 
+To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"NOESTIMATES_BACKLOG_FILE": "<path-to-export.xlsx>"` (this implies `excel` mode); the same tools then read from the file.
+
 Start the workflow with the `noestimates_workflow_guide` prompt, then call `noestimates_begin`.
 
 ### CLI
@@ -91,13 +95,20 @@ Start the workflow with the `noestimates_workflow_guide` prompt, then call `noes
 The CLI handles the non-LLM steps; story slicing and three-amigos refinement are driven by a host agent.
 
 ```bash
-noestimates begin PROJ-123 [--estimates]
+noestimates begin PROJ-123 [--estimates] [--backlog backlog.xlsx]
 noestimates status PROJ-123
 noestimates resume PROJ-123
 noestimates list
 noestimates forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
 noestimates export PROJ-123 --format md|txt|docx|xlsx [--out path]
 ```
+
+Pass `--backlog <file.xlsx>` to read the epic, its child stories, and similar past work from a
+**downloaded Jira backlog export** instead of a live Rovo connection — no Atlassian token required.
+Export the backlog from Jira (Issues → Export → Excel CSV/“all fields”) including at least the
+**Key**, **Summary**, **Status**, **Created**, and **Resolved** columns; **Labels**, **Component/s**,
+**Issue Type**, **Assignee**, and **Parent**/**Epic Link** improve similarity, cycle time, and child
+discovery. Repeated columns and the common Jira date formats are handled automatically.
 
 ## On-disk state
 

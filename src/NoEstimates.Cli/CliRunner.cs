@@ -188,6 +188,9 @@ public sealed class CliRunner
         output.WriteLine("  noestimates forecast <KEY> [--mode when|howmany] [--target <ISO date>]");
         output.WriteLine("  noestimates export <KEY> --format md|txt|docx|xlsx [--out <path>]");
         output.WriteLine();
+        output.WriteLine("Add --backlog <file.xlsx> to read tickets from a downloaded Jira backlog export");
+        output.WriteLine("instead of a live Rovo connection (no Atlassian token required).");
+        output.WriteLine();
         output.WriteLine("Story slicing and three-amigos refinement are driven by an MCP host agent.");
     }
 

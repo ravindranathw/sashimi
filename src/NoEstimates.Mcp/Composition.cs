@@ -7,6 +7,7 @@ using NoEstimates.Core.Persistence;
 using NoEstimates.Core.Planning;
 using NoEstimates.Core.Rovo;
 using NoEstimates.Core.Ticketing;
+using NoEstimates.Core.Ticketing.Excel;
 using NoEstimates.Core.Ticketing.Jira;
 using NoEstimates.Core.Workflow;
 
@@ -33,12 +34,22 @@ public static class Composition
             services.AddSingleton<ITokenProvider, MissingTokenProvider>();
         }
 
-        // Rovo client + Jira backend (read-only).
+        // Rovo client + Jira backend (read-only). Registered even in Excel mode so it stays available,
+        // but the Excel registrations below win (last-registered wins for a single-service resolve).
         services.AddSingleton<IRovoClient>(sp =>
             new RovoMcpClient(options.Rovo, sp.GetRequiredService<ITokenProvider>()));
         services.AddSingleton(sp => new JiraRovoGateway(sp.GetRequiredService<IRovoClient>(), options.Rovo));
         services.AddSingleton<IIssueTracker>(sp => new JiraRovoIssueTracker(sp.GetRequiredService<JiraRovoGateway>()));
         services.AddSingleton<IPastWorkProvider>(sp => new JiraRovoPastWorkProvider(sp.GetRequiredService<JiraRovoGateway>()));
+
+        // Excel backlog backend: read tickets and similar work from a downloaded Jira export, no token needed.
+        if (options.Source == TicketSource.Excel)
+        {
+            services.AddSingleton(_ => new ExcelBacklog(options.BacklogFile, new ClosedXmlBacklogTableReader()));
+            services.AddSingleton<IIssueTracker>(sp => new ExcelBacklogIssueTracker(sp.GetRequiredService<ExcelBacklog>()));
+            services.AddSingleton<IPastWorkProvider>(sp =>
+                new ExcelBacklogPastWorkProvider(sp.GetRequiredService<ExcelBacklog>(), sp.GetRequiredService<IClock>()));
+        }
 
         // Persistence + workflow.
         services.AddSingleton<IWorkStateStore>(sp =>

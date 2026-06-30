@@ -2,17 +2,30 @@ using NoEstimates.Core.Rovo;
 
 namespace NoEstimates.Mcp;
 
+/// <summary>Where tickets are read from: a live Rovo connection, or a downloaded Jira backlog export.</summary>
+public enum TicketSource
+{
+    Rovo,
+    Excel,
+}
+
 /// <summary>
 /// Server configuration read from environment variables (see README). Connectivity to Rovo is lazy, so
 /// the server starts even without a token; only Jira-reading tools require it.
 /// </summary>
-public sealed class ServerOptions
+public sealed record ServerOptions
 {
     public required string StateRoot { get; init; }
 
     public required RovoConnectionOptions Rovo { get; init; }
 
     public string? ApiToken { get; init; }
+
+    /// <summary>Which ticket backend to use. Defaults to Rovo for backward compatibility.</summary>
+    public TicketSource Source { get; init; } = TicketSource.Rovo;
+
+    /// <summary>Path to the Jira backlog export, used when <see cref="Source"/> is Excel.</summary>
+    public string? BacklogFile { get; init; }
 
     public static ServerOptions FromEnvironment()
     {
@@ -27,10 +40,18 @@ public sealed class ServerOptions
             ? RovoTransport.McpRemote
             : RovoTransport.Http;
 
+        var backlogFile = Env("NOESTIMATES_BACKLOG_FILE");
+        var source = string.Equals(Env("NOESTIMATES_TICKET_SOURCE"), "excel", StringComparison.OrdinalIgnoreCase)
+            || (Env("NOESTIMATES_TICKET_SOURCE") is null && backlogFile is not null)
+            ? TicketSource.Excel
+            : TicketSource.Rovo;
+
         return new ServerOptions
         {
             StateRoot = stateRoot,
             ApiToken = Env("ATLASSIAN_API_TOKEN"),
+            Source = source,
+            BacklogFile = backlogFile,
             Rovo = new RovoConnectionOptions
             {
                 Endpoint = Env("ROVO_ENDPOINT") ?? "https://mcp.atlassian.com/v1/mcp",

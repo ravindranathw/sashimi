@@ -1,11 +1,12 @@
 using System.Text;
+using NoEstimates.Core.Domain;
 
 namespace NoEstimates.Core.Persistence;
 
 /// <summary>
-/// Renders the human-readable <c>epic.md</c> mirror from canonical <see cref="EpicState"/>. The
-/// Markdown is always regenerated from JSON, never hand-edited; later milestones grow it with
-/// stories, acceptance criteria, and the forecast.
+/// Renders the human-readable <c>epic.md</c> mirror from canonical <see cref="EpicState"/>: status,
+/// ticket, stories with acceptance criteria, similar work, open questions, and the forecast. The
+/// Markdown is always regenerated from JSON, never hand-edited.
 /// </summary>
 public static class EpicMarkdownRenderer
 {
@@ -57,8 +58,137 @@ public static class EpicMarkdownRenderer
                 sb.AppendLine();
                 sb.AppendLine(ticket.Description);
             }
+
+            sb.AppendLine();
         }
 
-        return sb.ToString();
+        AppendStories(sb, state.Stories);
+        AppendSimilarWork(sb, state.SimilarWork);
+        AppendQuestions(sb, state.Questions);
+        AppendForecast(sb, state.Forecast);
+
+        return sb.ToString().TrimEnd() + Environment.NewLine;
+    }
+
+    private static void AppendStories(StringBuilder sb, IReadOnlyList<Story> stories)
+    {
+        if (stories.Count == 0)
+        {
+            return;
+        }
+
+        var accepted = stories.Count(s => s.Accepted);
+        sb.Append("## Stories (").Append(accepted).Append('/').Append(stories.Count).AppendLine(" accepted)");
+        sb.AppendLine();
+
+        foreach (var story in stories)
+        {
+            var pointsSuffix = story.Points is { } p ? $" [{p} pt]" : string.Empty;
+            var acceptedSuffix = story.Accepted ? " ✓" : string.Empty;
+            sb.Append("### ").Append(story.Id).Append(": ").Append(story.Title).Append(pointsSuffix).AppendLine(acceptedSuffix);
+            sb.AppendLine();
+            if (!string.IsNullOrWhiteSpace(story.Intent))
+            {
+                sb.Append("_").Append(story.Intent).AppendLine("_");
+                sb.AppendLine();
+            }
+
+            sb.Append("- **Size:** ").AppendLine(story.SizeFlag.ToString());
+            if (story.SplitSuggestions.Count > 0)
+            {
+                sb.Append("- **Suggested splits:** ").AppendLine(string.Join("; ", story.SplitSuggestions));
+            }
+
+            foreach (var ac in story.AcceptanceCriteria)
+            {
+                var verifier = ac.VerifiedBy is { Length: > 0 } v ? $" — {v}" : string.Empty;
+                sb.Append("- [").Append(ac.Status == AcceptanceStatus.Verified ? 'x' : ' ').Append("] ")
+                    .Append(ac.Id).Append(": ").Append(ac.Text).AppendLine(verifier);
+            }
+
+            sb.AppendLine();
+        }
+    }
+
+    private static void AppendSimilarWork(StringBuilder sb, IReadOnlyList<FlowSample> samples)
+    {
+        if (samples.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("## Similar past work (").Append(samples.Count).AppendLine(")");
+        sb.AppendLine();
+        foreach (var sample in samples)
+        {
+            var cycle = sample.CycleTime is { } ct ? $" — {ct.TotalDays:0.#} days" : string.Empty;
+            sb.Append("- **").Append(sample.Key.Value).Append("** ").Append(sample.Summary).AppendLine(cycle);
+        }
+
+        sb.AppendLine();
+    }
+
+    private static void AppendQuestions(StringBuilder sb, IReadOnlyList<OpenQuestion> questions)
+    {
+        if (questions.Count == 0)
+        {
+            return;
+        }
+
+        sb.AppendLine("## Open questions");
+        sb.AppendLine();
+        foreach (var q in questions)
+        {
+            var status = q.Resolved ? "resolved" : "open";
+            sb.Append("- ").Append(q.Id).Append(" (").Append(status).Append("): ").AppendLine(q.Question);
+            if (!string.IsNullOrWhiteSpace(q.Answer))
+            {
+                sb.Append("  - Answer: ").AppendLine(q.Answer);
+            }
+            else if (q.CandidateExperts.Count > 0)
+            {
+                sb.Append("  - Ask: ").AppendLine(string.Join(", ", q.CandidateExperts.Select(e => e.Name)));
+            }
+        }
+
+        sb.AppendLine();
+    }
+
+    private static void AppendForecast(StringBuilder sb, Forecast? forecast)
+    {
+        if (forecast is null)
+        {
+            return;
+        }
+
+        sb.AppendLine("## Forecast");
+        sb.AppendLine();
+        sb.Append("- **Mode:** ").AppendLine(forecast.Mode.ToString());
+        sb.Append("- **Remaining stories:** ").AppendLine(forecast.RemainingStoryCount.ToString());
+        if (forecast.ThroughputPerWeek is { } tput)
+        {
+            sb.Append("- **Throughput:** ").Append(tput.ToString("0.##"))
+                .Append(" stories/week (from ").Append(forecast.SampleSize).AppendLine(" samples)");
+        }
+
+        foreach (var pct in forecast.Percentiles)
+        {
+            var value = pct.StoryCount is { } count
+                ? $"{count} stories"
+                : $"{pct.WorkingDays:0.#} working days{(pct.Date is { } d ? $" (≈ {d:yyyy-MM-dd})" : string.Empty)}";
+            sb.Append("- **P").Append(pct.Level).Append(":** ").AppendLine(value);
+        }
+
+        if (forecast.LowConfidence)
+        {
+            sb.AppendLine("> ⚠ Low confidence — treat as a wide range.");
+        }
+
+        foreach (var caveat in forecast.Caveats)
+        {
+            sb.Append("- ").AppendLine(caveat);
+        }
+
+        sb.AppendLine();
     }
 }

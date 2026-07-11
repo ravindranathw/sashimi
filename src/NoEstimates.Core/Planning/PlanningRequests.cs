@@ -20,6 +20,9 @@ public sealed record StoryDraft
     public required string Title { get; init; }
 
     public string? Intent { get; init; }
+
+    /// <summary>What evidence grounded this slice, so reviewers can spot the guesses.</summary>
+    public StoryGrounding GroundedIn { get; init; }
 }
 
 /// <summary>A change to an existing story during three-amigos refinement (null fields are unchanged).</summary>

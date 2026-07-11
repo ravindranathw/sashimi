@@ -1,5 +1,6 @@
 using System.Text;
 using NoEstimates.Core.Domain;
+using NoEstimates.Core.Slicing;
 
 namespace NoEstimates.Core.Persistence;
 
@@ -32,6 +33,16 @@ public static class EpicMarkdownRenderer
         if (state.Complexity is { Length: > 0 } complexity)
         {
             sb.Append("- **Complexity:** ").AppendLine(complexity);
+        }
+
+        if (state.ContextQuality != ContextQuality.Unknown)
+        {
+            sb.Append("- **Context quality:** ").Append(state.ContextQuality.ToString())
+                .AppendLine(state.ContextQuality == ContextQuality.Poor ? " ⚠ raise open questions before slicing" : "");
+            foreach (var gap in state.ContextGaps)
+            {
+                sb.Append("  - ").AppendLine(gap);
+            }
         }
 
         sb.Append("- **Updated:** ").AppendLine(state.UpdatedAt.ToString("u"));
@@ -94,6 +105,12 @@ public static class EpicMarkdownRenderer
             }
 
             sb.Append("- **Size:** ").AppendLine(story.SizeFlag.ToString());
+            if (story.GroundedIn != StoryGrounding.Unspecified)
+            {
+                sb.Append("- **Grounded in:** ").Append(GroundingLabel(story.GroundedIn))
+                    .AppendLine(story.GroundedIn == StoryGrounding.GeneralKnowledge ? " ⚠ verify with a human" : "");
+            }
+
             if (story.SplitSuggestions.Count > 0)
             {
                 sb.Append("- **Suggested splits:** ").AppendLine(string.Join("; ", story.SplitSuggestions));
@@ -109,6 +126,14 @@ public static class EpicMarkdownRenderer
             sb.AppendLine();
         }
     }
+
+    private static string GroundingLabel(StoryGrounding grounding) => grounding switch
+    {
+        StoryGrounding.TicketDescription => "ticket description",
+        StoryGrounding.SimilarWork => "similar past work",
+        StoryGrounding.GeneralKnowledge => "general knowledge",
+        _ => grounding.ToString(),
+    };
 
     private static void AppendSimilarWork(StringBuilder sb, IReadOnlyList<FlowSample> samples)
     {

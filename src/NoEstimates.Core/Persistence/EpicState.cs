@@ -1,4 +1,6 @@
 using NoEstimates.Core.Domain;
+using NoEstimates.Core.Forecasting;
+using NoEstimates.Core.Slicing;
 using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Workflow;
 
@@ -30,6 +32,12 @@ public sealed record EpicState
     /// <summary>Snapshot of the ticket as read from the tracker, so resume works offline.</summary>
     public Ticket? Ticket { get; init; }
 
+    /// <summary>How much slicing context the ticket provides; Poor should trigger open questions first.</summary>
+    public ContextQuality ContextQuality { get; init; }
+
+    /// <summary>Human-readable gaps behind <see cref="ContextQuality"/> (e.g. "no description").</summary>
+    public IReadOnlyList<string> ContextGaps { get; init; } = [];
+
     /// <summary>The criteria used for the last similar-work search (tracker-agnostic snapshot).</summary>
     public SimilarityCriteria? SimilarWorkCriteria { get; init; }
 
@@ -45,8 +53,14 @@ public sealed record EpicState
     /// <summary>Open questions raised during planning, with recommended answers / candidate experts.</summary>
     public IReadOnlyList<OpenQuestion> Questions { get; init; } = [];
 
-    /// <summary>The empirical forecast, once produced. Never contains hours.</summary>
+    /// <summary>The inside-view empirical forecast (our sliced story count), once produced. Never contains hours.</summary>
     public Forecast? Forecast { get; init; }
+
+    /// <summary>The outside-view (reference-class) forecast, when comparable epics were available; else null.</summary>
+    public Forecast? OutsideForecast { get; init; }
+
+    /// <summary>How the inside and outside views compare — the divergence flag surfaced to a human.</summary>
+    public ForecastDivergence? Divergence { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; }
 

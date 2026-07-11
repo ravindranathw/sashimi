@@ -13,6 +13,23 @@ public enum SizeFlag
     TooBig = 2,
 }
 
+/// <summary>What evidence grounded a proposed slice. General-knowledge slices are guesses that
+/// deserve the most scrutiny in three-amigos review.</summary>
+public enum StoryGrounding
+{
+    /// <summary>Provenance was not recorded.</summary>
+    Unspecified = 0,
+
+    /// <summary>Derived from the ticket's own description.</summary>
+    TicketDescription = 1,
+
+    /// <summary>Derived from similar past work in the backlog.</summary>
+    SimilarWork = 2,
+
+    /// <summary>Derived from the host agent's general domain knowledge — verify with a human.</summary>
+    GeneralKnowledge = 3,
+}
+
 /// <summary>
 /// A candidate story sliced from the epic. Sized for consistency (≤1–3 days) rather than labelled
 /// with hours. <see cref="Points"/> is populated only when estimates mode is on (1–3, never hours).
@@ -27,6 +44,9 @@ public sealed record Story
     public string? Intent { get; init; }
 
     public SizeFlag SizeFlag { get; init; } = SizeFlag.Unknown;
+
+    /// <summary>What evidence grounded this slice, so reviewers know which stories are guesses.</summary>
+    public StoryGrounding GroundedIn { get; init; }
 
     /// <summary>Suggested smaller stories when <see cref="SizeFlag"/> is <see cref="SizeFlag.TooBig"/>.</summary>
     public IReadOnlyList<string> SplitSuggestions { get; init; } = [];

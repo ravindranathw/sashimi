@@ -21,3 +21,16 @@ public interface IPastWorkProvider
         SimilarityCriteria criteria,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Finds comparable completed epics to ground the outside-view (reference-class) forecast — the
+/// distribution of how long epics <em>like this one</em> actually took, end to end. The counterpart to
+/// <see cref="IPastWorkProvider"/>: same historical source, but aggregated to whole-epic durations rather
+/// than per-issue flow. A backlog with no completed epics simply yields an empty class.
+/// </summary>
+public interface IReferenceClassProvider
+{
+    Task<IReadOnlyList<EpicOutcome>> FindComparableEpicsAsync(
+        ReferenceClassCriteria criteria,
+        CancellationToken cancellationToken = default);
+}

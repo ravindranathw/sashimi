@@ -1,4 +1,6 @@
+using NoEstimates.Core.Domain;
 using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Slicing;
 
 namespace NoEstimates.Mcp;
 
@@ -18,6 +20,11 @@ public sealed record StateView
 
     public string? Complexity { get; init; }
 
+    /// <summary>"Poor" flags a ticket too thin to slice from; see <see cref="ContextGaps"/>.</summary>
+    public string? ContextQuality { get; init; }
+
+    public IReadOnlyList<string> ContextGaps { get; init; } = [];
+
     public string? Summary { get; init; }
 
     public int SimilarWorkCount { get; init; }
@@ -30,6 +37,12 @@ public sealed record StateView
 
     public ForecastView? Forecast { get; init; }
 
+    /// <summary>The reference-class (outside) view forecast, when comparable epics were available.</summary>
+    public ForecastView? OutsideForecast { get; init; }
+
+    /// <summary>How the inside and outside views compare; <see cref="DivergenceView.Diverges"/> flags disagreement.</summary>
+    public DivergenceView? Divergence { get; init; }
+
     public static StateView FromState(EpicState s) => new()
     {
         EpicKey = s.EpicKey.Value,
@@ -37,6 +50,8 @@ public sealed record StateView
         NextAction = s.NextAction,
         EstimatesMode = s.EstimatesMode,
         Complexity = s.Complexity,
+        ContextQuality = s.ContextQuality == Core.Slicing.ContextQuality.Unknown ? null : s.ContextQuality.ToString(),
+        ContextGaps = s.ContextGaps,
         Summary = s.Ticket?.Summary,
         SimilarWorkCount = s.SimilarWork.Count,
         RepoCount = s.Repos.Count,
@@ -46,6 +61,7 @@ public sealed record StateView
             Title = st.Title,
             Intent = st.Intent,
             SizeFlag = st.SizeFlag.ToString(),
+            GroundedIn = st.GroundedIn == StoryGrounding.Unspecified ? null : st.GroundedIn.ToString(),
             Points = st.Points,
             Accepted = st.Accepted,
             SplitSuggestions = st.SplitSuggestions,
@@ -63,22 +79,34 @@ public sealed record StateView
             RelayMessage = q.RelayMessage,
             CandidateExperts = q.CandidateExperts.Select(e => $"{e.Name} ({e.Reason})").ToList(),
         }).ToList(),
-        Forecast = s.Forecast is { } f ? new ForecastView
+        Forecast = ToForecastView(s.Forecast),
+        OutsideForecast = ToForecastView(s.OutsideForecast),
+        Divergence = s.Divergence is { } d ? new DivergenceView
         {
-            Mode = f.Mode.ToString(),
-            RemainingStories = f.RemainingStoryCount,
-            ThroughputPerWeek = f.ThroughputPerWeek,
-            SampleSize = f.SampleSize,
-            LowConfidence = f.LowConfidence,
-            Caveats = f.Caveats,
-            Percentiles = f.Percentiles.Select(p => new PercentileView
-            {
-                Level = p.Level,
-                WorkingDays = p.WorkingDays,
-                Date = p.Date?.ToString("yyyy-MM-dd"),
-                StoryCount = p.StoryCount,
-            }).ToList(),
+            Diverges = d.Diverges,
+            Ratio = d.Ratio,
+            ComparedLevel = d.ComparedLevel,
+            InsideViewWorkingDays = d.InsideViewWorkingDays,
+            OutsideViewWorkingDays = d.OutsideViewWorkingDays,
+            Summary = d.Summary,
         } : null,
+    };
+
+    private static ForecastView? ToForecastView(Core.Domain.Forecast? f) => f is null ? null : new ForecastView
+    {
+        Mode = f.Mode.ToString(),
+        RemainingStories = f.RemainingStoryCount,
+        ThroughputPerWeek = f.ThroughputPerWeek,
+        SampleSize = f.SampleSize,
+        LowConfidence = f.LowConfidence,
+        Caveats = f.Caveats,
+        Percentiles = f.Percentiles.Select(p => new PercentileView
+        {
+            Level = p.Level,
+            WorkingDays = p.WorkingDays,
+            Date = p.Date?.ToString("yyyy-MM-dd"),
+            StoryCount = p.StoryCount,
+        }).ToList(),
     };
 }
 
@@ -91,6 +119,9 @@ public sealed record StoryView
     public string? Intent { get; init; }
 
     public string SizeFlag { get; init; } = "";
+
+    /// <summary>What grounded the slice; "GeneralKnowledge" marks a guess a human should verify.</summary>
+    public string? GroundedIn { get; init; }
 
     public int? Points { get; init; }
 
@@ -155,4 +186,22 @@ public sealed record PercentileView
     public string? Date { get; init; }
 
     public int? StoryCount { get; init; }
+}
+
+public sealed record DivergenceView
+{
+    /// <summary>True when the inside and outside views disagree past the threshold — surface to a human.</summary>
+    public bool Diverges { get; init; }
+
+    /// <summary>How far apart the two views are (max/min of the compared percentiles, ≥ 1).</summary>
+    public double? Ratio { get; init; }
+
+    /// <summary>Confidence level the two views were compared at (e.g. 85).</summary>
+    public int? ComparedLevel { get; init; }
+
+    public double? InsideViewWorkingDays { get; init; }
+
+    public double? OutsideViewWorkingDays { get; init; }
+
+    public string Summary { get; init; } = "";
 }

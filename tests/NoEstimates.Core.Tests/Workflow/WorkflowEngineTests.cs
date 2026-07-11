@@ -98,7 +98,8 @@ public class WorkflowEngineTests : IDisposable
         Assert.Equal(Phase.ComplexityAssessed, advanced.Phase);
         Assert.Equal("simple", advanced.Complexity);
         Assert.Equal(_clock.UtcNow, advanced.UpdatedAt);
-        Assert.Equal(WorkflowTransitions.NextAction(Phase.ComplexityAssessed), advanced.NextAction);
+        // The sample ticket has no description, so the context gate augments the base guidance.
+        Assert.StartsWith(WorkflowTransitions.NextAction(Phase.ComplexityAssessed), advanced.NextAction, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -49,6 +49,10 @@ public static class Composition
             services.AddSingleton<IIssueTracker>(sp => new ExcelBacklogIssueTracker(sp.GetRequiredService<ExcelBacklog>()));
             services.AddSingleton<IPastWorkProvider>(sp =>
                 new ExcelBacklogPastWorkProvider(sp.GetRequiredService<ExcelBacklog>(), sp.GetRequiredService<IClock>()));
+            // Outside-view reference class from the same backlog. (No Rovo equivalent in v1 — the outside
+            // view is simply skipped when this isn't registered, leaving the inside view unchanged.)
+            services.AddSingleton<IReferenceClassProvider>(sp =>
+                new ExcelReferenceClassProvider(sp.GetRequiredService<ExcelBacklog>()));
         }
 
         // Persistence + workflow.
@@ -65,8 +69,16 @@ public static class Composition
         // Planning + forecasting.
         services.AddSingleton<IPlanningService, PlanningService>();
         services.AddSingleton<IForecaster>(_ => new MonteCarloForecaster(new SystemRandomSource()));
+        services.AddSingleton(_ => new ReferenceClassForecaster(new SystemRandomSource()));
         services.AddSingleton<CycleTimePointEstimator>();
-        services.AddSingleton<IForecastService, ForecastService>();
+        // Reference-class provider is resolved optionally (GetService): present in Excel mode, absent for Rovo.
+        services.AddSingleton<IForecastService>(sp => new ForecastService(
+            sp.GetRequiredService<IWorkflowEngine>(),
+            sp.GetRequiredService<IForecaster>(),
+            sp.GetRequiredService<CycleTimePointEstimator>(),
+            sp.GetRequiredService<IClock>(),
+            sp.GetService<IReferenceClassProvider>(),
+            sp.GetRequiredService<ReferenceClassForecaster>()));
 
         // Export.
         services.AddSingleton(_ => ReportExportService.CreateDefault());

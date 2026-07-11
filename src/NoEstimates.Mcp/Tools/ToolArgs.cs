@@ -24,4 +24,8 @@ public sealed record StoryArg
 
     [Description("The user-value intent ('so that ...').")]
     public string? Intent { get; init; }
+
+    [Description("What grounded this slice: 'description' (the ticket text), 'similar_work' (past " +
+                 "tickets), or 'general_knowledge' (a domain guess that a human should verify).")]
+    public string? GroundedIn { get; init; }
 }

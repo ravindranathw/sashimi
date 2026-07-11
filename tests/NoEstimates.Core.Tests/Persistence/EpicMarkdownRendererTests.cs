@@ -1,5 +1,6 @@
 using NoEstimates.Core.Domain;
 using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Slicing;
 using NoEstimates.Core.Workflow;
 
 namespace NoEstimates.Core.Tests.Persistence;
@@ -11,6 +12,8 @@ public class EpicMarkdownRendererTests
         EpicKey = IssueKey.Parse("PROJ-42"),
         Phase = Phase.AcceptanceCriteriaDrafted,
         Complexity = "needs_research",
+        ContextQuality = ContextQuality.Poor,
+        ContextGaps = ["The ticket has no description — the title alone cannot define scope."],
         Ticket = new Ticket
         {
             Key = IssueKey.Parse("PROJ-42"),
@@ -40,6 +43,7 @@ public class EpicMarkdownRendererTests
                 Id = "S2",
                 Title = "Second slice",
                 SizeFlag = SizeFlag.TooBig,
+                GroundedIn = StoryGrounding.GeneralKnowledge,
                 SplitSuggestions = ["part one", "part two"],
             },
         ],
@@ -93,6 +97,39 @@ public class EpicMarkdownRendererTests
 
         Assert.Contains("- **Size:** TooBig", md, StringComparison.Ordinal);
         Assert.Contains("- **Suggested splits:** part one; part two", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Renders_context_quality_with_gaps()
+    {
+        var md = EpicMarkdownRenderer.Render(Sample());
+
+        Assert.Contains("- **Context quality:** Poor ⚠ raise open questions before slicing", md, StringComparison.Ordinal);
+        Assert.Contains("  - The ticket has no description", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Renders_story_grounding_with_caution_for_guesses()
+    {
+        var md = EpicMarkdownRenderer.Render(Sample());
+
+        Assert.Contains("- **Grounded in:** general knowledge ⚠ verify with a human", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Omits_context_and_grounding_when_unrecorded()
+    {
+        var bare = new EpicState
+        {
+            EpicKey = IssueKey.Parse("PROJ-1"),
+            Stories = [new Story { Id = "S1", Title = "A slice" }],
+            NextAction = "Begin.",
+        };
+
+        var md = EpicMarkdownRenderer.Render(bare);
+
+        Assert.DoesNotContain("Context quality", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("Grounded in", md, StringComparison.Ordinal);
     }
 
     [Fact]

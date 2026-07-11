@@ -1,6 +1,8 @@
 using System.Text;
 using NoEstimates.Core.Domain;
 using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Planning;
+using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Workflow;
 
 namespace NoEstimates.Core.Forecasting;
@@ -47,17 +49,23 @@ public sealed class ForecastService : IForecastService
     private readonly IForecaster _forecaster;
     private readonly CycleTimePointEstimator _points;
     private readonly IClock _clock;
+    private readonly IReferenceClassProvider? _referenceClass;
+    private readonly ReferenceClassForecaster? _referenceClassForecaster;
 
     public ForecastService(
         IWorkflowEngine engine,
         IForecaster forecaster,
         CycleTimePointEstimator points,
-        IClock? clock = null)
+        IClock? clock = null,
+        IReferenceClassProvider? referenceClass = null,
+        ReferenceClassForecaster? referenceClassForecaster = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _forecaster = forecaster ?? throw new ArgumentNullException(nameof(forecaster));
         _points = points ?? throw new ArgumentNullException(nameof(points));
         _clock = clock ?? SystemClock.Instance;
+        _referenceClass = referenceClass;
+        _referenceClassForecaster = referenceClassForecaster;
     }
 
     public async Task<EpicState> ForecastAsync(
@@ -80,8 +88,46 @@ public sealed class ForecastService : IForecastService
 
         var forecast = _forecaster.Forecast(input) with { GeneratedAt = _clock.UtcNow };
 
+        var (outside, divergence) = await ComputeOutsideViewAsync(state, request, forecast, cancellationToken)
+            .ConfigureAwait(false);
+
         return await _engine.AdvanceToAtLeastAsync(
-            key, Phase.Forecasted, s => s with { Forecast = forecast }, cancellationToken).ConfigureAwait(false);
+            key,
+            Phase.Forecasted,
+            s => s with { Forecast = forecast, OutsideForecast = outside, Divergence = divergence },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The reference-class (outside) view: how many stories comparable epics actually needed, run through the
+    /// same throughput engine, then compared to the inside view. Skipped — leaving behaviour unchanged — when
+    /// no reference-class provider is wired, the mode isn't "when", the ticket is unknown, or no comparable
+    /// completed epics exist. Both lenses stay in #NoEstimates currency (story count + throughput).
+    /// </summary>
+    private async Task<(Forecast? Outside, ForecastDivergence? Divergence)> ComputeOutsideViewAsync(
+        EpicState state, ForecastRequest request, Forecast insideView, CancellationToken cancellationToken)
+    {
+        if (_referenceClass is null || _referenceClassForecaster is null
+            || request.Mode != ForecastMode.When || state.Ticket is not { } ticket)
+        {
+            return (null, null);
+        }
+
+        var criteria = ReferenceClassCriteriaFactory.FromTicket(ticket);
+        var comparable = await _referenceClass.FindComparableEpicsAsync(criteria, cancellationToken).ConfigureAwait(false);
+        if (comparable.Count == 0)
+        {
+            return (null, null);
+        }
+
+        var outside = _referenceClassForecaster.Forecast(
+            comparable,
+            state.SimilarWork,
+            request.StartDate ?? _clock.UtcNow,
+            request.Iterations,
+            request.ConfidenceLevels) with { GeneratedAt = _clock.UtcNow };
+
+        return (outside, ForecastComparer.Compare(insideView, outside));
     }
 
     public async Task<EpicState> EstimatePointsAsync(IssueKey key, CancellationToken cancellationToken = default)
@@ -159,6 +205,43 @@ public sealed class ForecastService : IForecastService
             sb.Append("  • ").AppendLine(caveat);
         }
 
+        AppendOutsideView(sb, state);
+
         return sb.ToString();
+    }
+
+    /// <summary>Appends the reference-class (outside) view and the inside-vs-outside divergence, when present.</summary>
+    private static void AppendOutsideView(StringBuilder sb, EpicState state)
+    {
+        if (state.OutsideForecast is not { } outside)
+        {
+            return;
+        }
+
+        sb.AppendLine();
+        sb.Append("Outside view (reference class): comparable epics ≈ ")
+            .Append(outside.RemainingStoryCount).AppendLine(" story(ies) (median).");
+
+        foreach (var p in outside.Percentiles)
+        {
+            sb.Append("  P").Append(p.Level).Append(": ").Append(p.WorkingDays).Append(" working day(s)");
+            if (p.Date is { } date)
+            {
+                sb.Append(" (≈ ").Append(date.ToString("yyyy-MM-dd")).Append(')');
+            }
+
+            sb.AppendLine();
+        }
+
+        foreach (var caveat in outside.Caveats)
+        {
+            sb.Append("  • ").AppendLine(caveat);
+        }
+
+        if (state.Divergence is { } divergence)
+        {
+            sb.AppendLine();
+            sb.AppendLine(divergence.Summary);
+        }
     }
 }

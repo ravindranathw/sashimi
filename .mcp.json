@@ -12,7 +12,7 @@
       "env": {
         "NOESTIMATES_STATE_ROOT": ".noestimates",
         "NOESTIMATES_TICKET_SOURCE": "excel",
-        "NOESTIMATES_BACKLOG_FILE": "samples/hudi-backlog.xlsx"
+        "NOESTIMATES_BACKLOG_FILE": "samples/springxd-backlog.xlsx"
       }
     }
   }

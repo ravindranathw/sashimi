@@ -2,6 +2,7 @@ using NoEstimates.Core.Domain;
 using NoEstimates.Core.Forecasting;
 using NoEstimates.Core.Persistence;
 using NoEstimates.Core.Tests.TestDoubles;
+using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Workflow;
 
 namespace NoEstimates.Core.Tests.Forecasting;
@@ -56,6 +57,7 @@ public class ForecastServiceTests : IDisposable
             EpicKey = Key,
             Phase = Phase.StoriesAccepted,
             EstimatesMode = estimatesMode,
+            Ticket = new Ticket { Key = Key, Summary = "Epic under test", Description = "Reference-class wiring." },
             SimilarWork = history,
             Stories = stories,
             CreatedAt = Epoch,
@@ -112,5 +114,60 @@ public class ForecastServiceTests : IDisposable
         Assert.Contains("throughput", explanation, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("No hour estimates", explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("hour(s)", explanation, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Forecast_without_a_reference_class_provider_leaves_the_outside_view_empty()
+    {
+        await SeedAcceptedAsync(estimatesMode: false);
+
+        var state = await _service.ForecastAsync(Key, new ForecastRequest { StartDate = Epoch });
+
+        Assert.NotNull(state.Forecast);
+        Assert.Null(state.OutsideForecast);
+        Assert.Null(state.Divergence);
+    }
+
+    [Fact]
+    public async Task Forecast_adds_outside_view_and_flags_divergence_when_reference_class_available()
+    {
+        await SeedAcceptedAsync(estimatesMode: false);
+        var service = new ForecastService(
+            _engine,
+            new MonteCarloForecaster(new SystemRandomSource(seed: 42)),
+            new CycleTimePointEstimator(),
+            _clock,
+            new FakeReferenceClassProvider(20, 22, 24, 26, 28),
+            new ReferenceClassForecaster(new SystemRandomSource(seed: 42)));
+
+        var state = await service.ForecastAsync(Key, new ForecastRequest { StartDate = Epoch });
+
+        Assert.NotNull(state.Forecast);          // inside view: our 3 sliced stories
+        Assert.NotNull(state.OutsideForecast);   // outside view: comparable epics
+        Assert.Equal(24, state.OutsideForecast!.RemainingStoryCount); // median of 20,22,24,26,28
+        Assert.NotNull(state.Divergence);
+        // 3 sliced stories vs a ~24-story reference class → the two views must disagree.
+        Assert.True(state.Divergence!.Diverges);
+
+        Assert.Contains("Outside view", service.Explain(state), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class FakeReferenceClassProvider : IReferenceClassProvider
+    {
+        private readonly IReadOnlyList<EpicOutcome> _epics;
+
+        public FakeReferenceClassProvider(params int[] storyCounts) =>
+            _epics = storyCounts
+                .Select((c, i) => new EpicOutcome
+                {
+                    Key = IssueKey.Parse($"REF-{i + 1}"),
+                    Summary = $"ref {i}",
+                    StoryCount = c,
+                })
+                .ToList();
+
+        public Task<IReadOnlyList<EpicOutcome>> FindComparableEpicsAsync(
+            ReferenceClassCriteria criteria, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_epics);
     }
 }

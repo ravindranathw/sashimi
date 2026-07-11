@@ -1,5 +1,6 @@
 using NoEstimates.Core.Domain;
 using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Slicing;
 using NoEstimates.Core.Ticketing;
 
 namespace NoEstimates.Core.Workflow;
@@ -42,6 +43,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         }
 
         var ticket = await _tracker.GetTicketAsync(key, cancellationToken).ConfigureAwait(false);
+        var (contextQuality, contextGaps) = TicketContextHeuristics.Evaluate(ticket);
         var now = _clock.UtcNow;
         var state = new EpicState
         {
@@ -49,9 +51,11 @@ public sealed class WorkflowEngine : IWorkflowEngine
             Phase = Phase.IssueFetched,
             EstimatesMode = estimatesMode,
             Ticket = ticket,
+            ContextQuality = contextQuality,
+            ContextGaps = contextGaps,
             CreatedAt = now,
             UpdatedAt = now,
-            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched),
+            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched, contextQuality, openQuestionCount: 0),
         };
 
         await _store.SaveAsync(state, cancellationToken).ConfigureAwait(false);
@@ -93,7 +97,10 @@ public sealed class WorkflowEngine : IWorkflowEngine
             EpicKey = current.EpicKey,
             Phase = target,
             UpdatedAt = _clock.UtcNow,
-            NextAction = WorkflowTransitions.NextAction(target),
+        };
+        mutated = mutated with
+        {
+            NextAction = WorkflowTransitions.NextAction(target, mutated.ContextQuality, mutated.Questions.Count),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);
@@ -117,7 +124,10 @@ public sealed class WorkflowEngine : IWorkflowEngine
             EpicKey = current.EpicKey,
             Phase = current.Phase,
             UpdatedAt = _clock.UtcNow,
-            NextAction = WorkflowTransitions.NextAction(current.Phase),
+        };
+        mutated = mutated with
+        {
+            NextAction = WorkflowTransitions.NextAction(current.Phase, mutated.ContextQuality, mutated.Questions.Count),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);
@@ -150,7 +160,10 @@ public sealed class WorkflowEngine : IWorkflowEngine
             EpicKey = current.EpicKey,
             Phase = newPhase,
             UpdatedAt = _clock.UtcNow,
-            NextAction = WorkflowTransitions.NextAction(newPhase),
+        };
+        mutated = mutated with
+        {
+            NextAction = WorkflowTransitions.NextAction(newPhase, mutated.ContextQuality, mutated.Questions.Count),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);

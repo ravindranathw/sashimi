@@ -55,6 +55,12 @@ internal static class TextReportRenderer
             }
 
             Bullet(sb, $"Size: {story.SizeFlag}", markdown);
+            if (story.GroundedIn is { Length: > 0 } grounding)
+            {
+                var caution = grounding == "GeneralKnowledge" ? " (guess — verify with a human)" : string.Empty;
+                Bullet(sb, $"Grounded in: {grounding}{caution}", markdown);
+            }
+
             if (story.SplitSuggestions.Count > 0)
             {
                 Bullet(sb, $"Suggested splits: {string.Join("; ", story.SplitSuggestions)}", markdown);

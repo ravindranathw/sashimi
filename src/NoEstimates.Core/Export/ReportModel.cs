@@ -39,6 +39,9 @@ public sealed record ReportStory
 
     public string SizeFlag { get; init; } = "";
 
+    /// <summary>What grounded the slice ("GeneralKnowledge" marks a guess); null when not recorded.</summary>
+    public string? GroundedIn { get; init; }
+
     public int? Points { get; init; }
 
     public bool Accepted { get; init; }

@@ -1,3 +1,5 @@
+using NoEstimates.Core.Slicing;
+
 namespace NoEstimates.Core.Workflow;
 
 /// <summary>
@@ -53,4 +55,24 @@ public static class WorkflowTransitions
         Phase.Completed => "Planning complete. Re-run any step with refresh to update.",
         _ => "Unknown phase.",
     };
+
+    /// <summary>
+    /// Context-aware guidance: before stories exist, a ticket flagged <see cref="ContextQuality.Poor"/>
+    /// steers the host agent to raise open questions for a human instead of slicing a bare title.
+    /// The nudge stops once at least one question has been recorded — from there the normal
+    /// answer/relay flow (and the accept-blocks-on-unresolved-questions rule) takes over.
+    /// </summary>
+    public static string NextAction(Phase phase, ContextQuality contextQuality, int openQuestionCount)
+    {
+        var baseAction = NextAction(phase);
+        var preSlicing = phase is >= Phase.IssueFetched and <= Phase.ReposRecorded;
+        if (preSlicing && contextQuality == ContextQuality.Poor && openQuestionCount == 0)
+        {
+            return baseAction +
+                " CAUTION: the ticket's context is too thin to slice from (see contextGaps) — record what " +
+                "is unclear with noestimates_record_open_question and get answers before proposing stories.";
+        }
+
+        return baseAction;
+    }
 }

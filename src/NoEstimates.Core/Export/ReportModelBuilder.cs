@@ -32,6 +32,7 @@ public static class ReportModelBuilder
         Title = story.Title,
         Intent = story.Intent,
         SizeFlag = story.SizeFlag.ToString(),
+        GroundedIn = story.GroundedIn == StoryGrounding.Unspecified ? null : story.GroundedIn.ToString(),
         Points = story.Points,
         Accepted = story.Accepted,
         SplitSuggestions = story.SplitSuggestions,

@@ -10,10 +10,24 @@ It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub
 
 The host agent's LLM does the reasoning (and any codebase search); `no-estimates` provides MCP **tools**, **prompts**, and **resumable on-disk state**. A planning run moves through these phases (each tool returns the current phase and the next action so the agent self-drives):
 
-```
-Created → IssueFetched → ComplexityAssessed → SimilarWorkGathered → ReposRecorded
-→ StoriesProposed → AcceptanceCriteriaDrafted → InThreeAmigosReview (loop)
-→ StoriesAccepted → Forecasted → (PointsEstimated) → (Exported) → Completed
+```mermaid
+flowchart TD
+    A[Created] --> B[IssueFetched]
+    B --> C[ComplexityAssessed]
+    C --> D[SimilarWorkGathered]
+    D --> E[ReposRecorded]
+    E --> F[StoriesProposed]
+    F --> G[AcceptanceCriteriaDrafted]
+    G --> H{"InThreeAmigosReview"}
+    H -- "refine / add criteria" --> F
+    H -- "criteria verified &<br/>questions resolved" --> I[StoriesAccepted]
+    I --> J[Forecasted]
+    J --> K["PointsEstimated<br/>(estimates mode only)"]
+    K --> L["Exported<br/>(optional)"]
+    L --> M[Completed]
+
+    classDef optional stroke-dasharray: 4 3;
+    class K,L optional;
 ```
 
 1. **Begin** — fetch & snapshot the ticket via Rovo.
@@ -23,11 +37,48 @@ Created → IssueFetched → ComplexityAssessed → SimilarWorkGathered → Repo
 5. **Propose stories** — sliced to ≤1–3 days; each gets a size flag and split suggestions from a cycle-time heuristic.
 6. **Acceptance criteria** + **three-amigos** refine/verify loop.
 7. **Accept** stories (blocked until criteria verified and questions resolved).
-8. **Forecast** — Monte Carlo over throughput → P50/P85/P95 working days / dates (or "how many by a date").
+8. **Forecast** — Monte Carlo over throughput → P50/P85/P95 working days / dates (or "how many by a date"), read through **two lenses** (see below).
 9. *(estimates mode)* **Estimate points** — 1–3 per story.
 10. **Export** the plan to a document.
 
 **Answer-then-ask:** open questions are first answered from past work and the recorded codebases; only if still unresolved does the tool surface the likely **expert** (ranked from git history + ticket history) to relay to.
+
+## Forecasting: two lenses
+
+#NoEstimates has one currency — **story count** and **throughput** — and time only ever enters through throughput, never as a per-item estimate. The forecast is honest about a blind spot the count hides: *did we slice this epic to the right size?* So it looks at the same question two ways and compares them.
+
+- **Inside view** (Duarte, bottom-up): the number of stories **we** sliced this epic into (`N`), run through a Monte Carlo bootstrap over the team's observed weekly throughput.
+- **Outside view** (reference class — Kahneman/Flyvbjerg, expressed the Duarte/Magennis way): ignore our slicing and ask how many stories **comparable completed epics** actually turned out to need. Each Monte Carlo trial **bootstraps a real story count** from that reference class *and* resamples throughput — so it carries both "how big is this really" and "how fast do we deliver" uncertainty.
+
+Both lenses use the *same* throughput engine; only the story count differs. When they **agree**, that's confidence. When they **diverge** past a threshold (default **2×** on P85), the tool doesn't average them or pick one — it **surfaces the gap to a human**: *comparable epics needed ~M stories, you sliced N — likely under-sliced or missing scope.*
+
+```mermaid
+flowchart TD
+    subgraph IN["Inside view — our slices"]
+        S["Stories we sliced<br/>for THIS epic"] --> N["Story count N"]
+    end
+    subgraph OUT["Outside view — reference class"]
+        RC["Comparable completed epics<br/>from history"] --> RM["Their real story counts<br/>(e.g. 16–30, median 20)"]
+    end
+    TP[("Throughput history<br/>resolved stories / week")]
+
+    N --> MC1["Monte Carlo<br/>over throughput"]
+    RM --> MC2["Monte Carlo<br/>bootstrap scope × throughput"]
+    TP --> MC1
+    TP --> MC2
+
+    MC1 --> FI["Inside forecast<br/>P50 / P85 / P95"]
+    MC2 --> FO["Outside forecast<br/>P50 / P85 / P95"]
+
+    FI --> DIV{"Diverge<br/>≥ 2× on P85?"}
+    FO --> DIV
+    DIV -- "agree" --> OK["Higher confidence<br/>in the range"]
+    DIV -- "disagree" --> FLAG["Surface to human:<br/>likely under-sliced /<br/>missed scope"]
+```
+
+The reference class is built from the same source as everything else — live Jira via Rovo, or the downloaded backlog export — behind `IReferenceClassProvider`, so no extra data feed is needed. The outside view is **additive**: with no comparable epics available, the forecast is exactly the inside view as before.
+
+> **Data note.** #NoEstimates measures scope in *stories*, not durations — so the reference class compares **story counts**, never epic calendar spans (which, on real backlogs, are dominated by idle time and say little about size).
 
 ## Solution layout
 
@@ -36,9 +87,9 @@ Created → IssueFetched → ComplexityAssessed → SimilarWorkGathered → Repo
 | `NoEstimates.Core` | All logic — ticketing, Rovo client, persistence, workflow engine, planning, experts, forecasting, export. Fully unit-tested. |
 | `NoEstimates.Mcp` | MCP **server** adapter (stdio): tools + prompts + DI composition. |
 | `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. |
-| `tests/*` | xUnit suites (185 tests), plus an opt-in live-Rovo integration suite. |
+| `tests/*` | xUnit suites (247 tests), plus an opt-in live-Rovo integration suite. |
 
-Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` — live Jira/Rovo and a downloaded Excel backlog today; Azure DevOps / GitHub Issues later, no Core changes).
+Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` / `IReferenceClassProvider` — live Jira/Rovo and a downloaded Excel backlog today; Azure DevOps / GitHub Issues later, no Core changes).
 
 ## Build & test
 

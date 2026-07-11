@@ -63,14 +63,17 @@ public static class PlanningTools
 
     [McpServerTool(Name = "noestimates_propose_stories")]
     [Description("Slice the epic into right-sized stories. Each gets a size flag (ok/too_big/unknown) from " +
-                 "the historical cycle-time heuristic, with split suggestions for oversized ones.")]
+                 "the historical cycle-time heuristic, with split suggestions for oversized ones. Set " +
+                 "groundedIn per story so reviewers can spot which slices are guesses.")]
     public static async Task<StateView> ProposeStoriesAsync(
         IPlanningService planning,
         string issueKey,
         StoryArg[] stories,
         CancellationToken cancellationToken = default)
     {
-        var drafts = stories.Select(s => new StoryDraft { Title = s.Title, Intent = s.Intent }).ToList();
+        var drafts = stories
+            .Select(s => new StoryDraft { Title = s.Title, Intent = s.Intent, GroundedIn = ParseGrounding(s.GroundedIn) })
+            .ToList();
         return StateView.FromState(await planning
             .ProposeStoriesAsync(IssueKey.Parse(issueKey), drafts, cancellationToken).ConfigureAwait(false));
     }
@@ -165,6 +168,16 @@ public static class PlanningTools
         "rejected" => AcceptanceStatus.Rejected,
         "draft" => AcceptanceStatus.Draft,
         _ => throw new ArgumentException($"Unknown status '{status}'. Use verified, rejected, or draft."),
+    };
+
+    private static StoryGrounding ParseGrounding(string? grounding) => grounding?.ToLowerInvariant() switch
+    {
+        null or "" => StoryGrounding.Unspecified,
+        "description" or "ticket_description" => StoryGrounding.TicketDescription,
+        "similar_work" or "similarwork" or "past_work" => StoryGrounding.SimilarWork,
+        "general_knowledge" or "generalknowledge" => StoryGrounding.GeneralKnowledge,
+        _ => throw new ArgumentException(
+            $"Unknown grounding '{grounding}'. Use description, similar_work, or general_knowledge."),
     };
 
     private static AnswerSource ParseSource(string source) => source.ToLowerInvariant() switch

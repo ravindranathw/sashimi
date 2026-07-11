@@ -81,6 +81,7 @@ public sealed class PlanningService : IPlanningService
                         Title = draft.Title,
                         Intent = draft.Intent,
                         SizeFlag = flag,
+                        GroundedIn = draft.GroundedIn,
                         SplitSuggestions = splits,
                     });
                 }

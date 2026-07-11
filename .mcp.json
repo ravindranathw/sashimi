@@ -3,11 +3,7 @@
     "no-estimates": {
       "command": "dotnet",
       "args": [
-        "run",
-        "--project",
-        "src/NoEstimates.Mcp/NoEstimates.Mcp.csproj",
-        "-c",
-        "Release"
+        "src/NoEstimates.Mcp/bin/Release/net8.0/NoEstimates.Mcp.dll"
       ],
       "env": {
         "NOESTIMATES_STATE_ROOT": ".noestimates",

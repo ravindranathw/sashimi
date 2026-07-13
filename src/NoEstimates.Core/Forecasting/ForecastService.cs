@@ -47,25 +47,28 @@ public sealed class ForecastService : IForecastService
 {
     private readonly IWorkflowEngine _engine;
     private readonly IForecaster _forecaster;
+    private readonly ReconciledForecaster _reconciled;
+    private readonly SprintCutLineForecaster _sprintCutLine;
     private readonly CycleTimePointEstimator _points;
     private readonly IClock _clock;
     private readonly IReferenceClassProvider? _referenceClass;
-    private readonly ReferenceClassForecaster? _referenceClassForecaster;
 
     public ForecastService(
         IWorkflowEngine engine,
         IForecaster forecaster,
+        ReconciledForecaster reconciled,
+        SprintCutLineForecaster sprintCutLine,
         CycleTimePointEstimator points,
         IClock? clock = null,
-        IReferenceClassProvider? referenceClass = null,
-        ReferenceClassForecaster? referenceClassForecaster = null)
+        IReferenceClassProvider? referenceClass = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _forecaster = forecaster ?? throw new ArgumentNullException(nameof(forecaster));
+        _reconciled = reconciled ?? throw new ArgumentNullException(nameof(reconciled));
+        _sprintCutLine = sprintCutLine ?? throw new ArgumentNullException(nameof(sprintCutLine));
         _points = points ?? throw new ArgumentNullException(nameof(points));
         _clock = clock ?? SystemClock.Instance;
         _referenceClass = referenceClass;
-        _referenceClassForecaster = referenceClassForecaster;
     }
 
     public async Task<EpicState> ForecastAsync(
@@ -74,60 +77,75 @@ public sealed class ForecastService : IForecastService
         ArgumentNullException.ThrowIfNull(request);
 
         var state = await _engine.ResumeAsync(key, cancellationToken).ConfigureAwait(false);
+        var startDate = request.StartDate ?? _clock.UtcNow;
 
-        var input = new ForecastInput
+        // "how many by a date" keeps the plain Monte Carlo; the method's headline "when" forecast runs the
+        // reconciled inside+outside single Monte Carlo over recent-window throughput.
+        if (request.Mode == ForecastMode.HowMany)
         {
-            RemainingStories = state.Stories.Count,
-            History = state.SimilarWork,
-            Mode = request.Mode,
-            StartDate = request.StartDate ?? _clock.UtcNow,
-            TargetDate = request.TargetDate,
-            Iterations = request.Iterations,
-            ConfidenceLevels = request.ConfidenceLevels,
+            var howMany = _forecaster.Forecast(new ForecastInput
+            {
+                RemainingStories = state.Stories.Count,
+                History = state.SimilarWork,
+                Mode = ForecastMode.HowMany,
+                StartDate = startDate,
+                TargetDate = request.TargetDate,
+                Iterations = request.Iterations,
+                ConfidenceLevels = request.ConfidenceLevels,
+            }) with { GeneratedAt = _clock.UtcNow };
+
+            return await _engine.AdvanceToAtLeastAsync(
+                key, Phase.Forecasted, s => s with { Forecast = howMany }, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Step 1 — measure the team's throughput from a recent (3–6 month) window, with a sufficiency verdict.
+        var throughput = TeamThroughputAnalyzer.Analyze(state.SimilarWork, _clock.UtcNow);
+
+        // Step 2 — the outside view: how many stories comparable past epics actually needed.
+        var referenceCounts = await ReferenceClassCountsAsync(state, cancellationToken).ConfigureAwait(false);
+
+        // Step 3 — one reconciled Monte Carlo (inside + outside), and where a sprint likely cuts off.
+        var (forecast, reconciliation) = _reconciled.Forecast(
+            state.Stories.Count, referenceCounts, throughput, startDate, request.Iterations, request.ConfidenceLevels);
+        var cutLine = _sprintCutLine.Compute(throughput);
+
+        // Surface the cut-line alongside the reconciliation + data-sufficiency notes the forecaster already
+        // packed into Caveats, so every exporter and the Markdown mirror show it with no extra plumbing.
+        forecast = forecast with
+        {
+            GeneratedAt = _clock.UtcNow,
+            Caveats = [.. forecast.Caveats, cutLine.Summary],
         };
-
-        var forecast = _forecaster.Forecast(input) with { GeneratedAt = _clock.UtcNow };
-
-        var (outside, divergence) = await ComputeOutsideViewAsync(state, request, forecast, cancellationToken)
-            .ConfigureAwait(false);
 
         return await _engine.AdvanceToAtLeastAsync(
             key,
             Phase.Forecasted,
-            s => s with { Forecast = forecast, OutsideForecast = outside, Divergence = divergence },
+            s => s with
+            {
+                Forecast = forecast,
+                Throughput = throughput,
+                Reconciliation = reconciliation,
+                SprintCutLine = cutLine,
+            },
             cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// The reference-class (outside) view: how many stories comparable epics actually needed, run through the
-    /// same throughput engine, then compared to the inside view. Skipped — leaving behaviour unchanged — when
-    /// no reference-class provider is wired, the mode isn't "when", the ticket is unknown, or no comparable
-    /// completed epics exist. Both lenses stay in #NoEstimates currency (story count + throughput).
+    /// The reference-class scope sample: how many stories comparable completed epics actually needed. Empty
+    /// (⇒ pure bottom-up forecast) when no provider is wired, the ticket is unknown, or nothing comparable
+    /// exists. This is the outside view the reconciler folds into the single forecast.
     /// </summary>
-    private async Task<(Forecast? Outside, ForecastDivergence? Divergence)> ComputeOutsideViewAsync(
-        EpicState state, ForecastRequest request, Forecast insideView, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<int>> ReferenceClassCountsAsync(
+        EpicState state, CancellationToken cancellationToken)
     {
-        if (_referenceClass is null || _referenceClassForecaster is null
-            || request.Mode != ForecastMode.When || state.Ticket is not { } ticket)
+        if (_referenceClass is null || state.Ticket is not { } ticket)
         {
-            return (null, null);
+            return [];
         }
 
         var criteria = ReferenceClassCriteriaFactory.FromTicket(ticket);
         var comparable = await _referenceClass.FindComparableEpicsAsync(criteria, cancellationToken).ConfigureAwait(false);
-        if (comparable.Count == 0)
-        {
-            return (null, null);
-        }
-
-        var outside = _referenceClassForecaster.Forecast(
-            comparable,
-            state.SimilarWork,
-            request.StartDate ?? _clock.UtcNow,
-            request.Iterations,
-            request.ConfidenceLevels) with { GeneratedAt = _clock.UtcNow };
-
-        return (outside, ForecastComparer.Compare(insideView, outside));
+        return comparable.Select(e => e.StoryCount).Where(c => c > 0).ToList();
     }
 
     public async Task<EpicState> EstimatePointsAsync(IssueKey key, CancellationToken cancellationToken = default)
@@ -205,43 +223,12 @@ public sealed class ForecastService : IForecastService
             sb.Append("  • ").AppendLine(caveat);
         }
 
-        AppendOutsideView(sb, state);
+        if (state.Reconciliation is { FlagForHuman: true })
+        {
+            sb.AppendLine();
+            sb.AppendLine("⚠ Inside and outside views disagree on scope — a human should confirm before committing.");
+        }
 
         return sb.ToString();
-    }
-
-    /// <summary>Appends the reference-class (outside) view and the inside-vs-outside divergence, when present.</summary>
-    private static void AppendOutsideView(StringBuilder sb, EpicState state)
-    {
-        if (state.OutsideForecast is not { } outside)
-        {
-            return;
-        }
-
-        sb.AppendLine();
-        sb.Append("Outside view (reference class): comparable epics ≈ ")
-            .Append(outside.RemainingStoryCount).AppendLine(" story(ies) (median).");
-
-        foreach (var p in outside.Percentiles)
-        {
-            sb.Append("  P").Append(p.Level).Append(": ").Append(p.WorkingDays).Append(" working day(s)");
-            if (p.Date is { } date)
-            {
-                sb.Append(" (≈ ").Append(date.ToString("yyyy-MM-dd")).Append(')');
-            }
-
-            sb.AppendLine();
-        }
-
-        foreach (var caveat in outside.Caveats)
-        {
-            sb.Append("  • ").AppendLine(caveat);
-        }
-
-        if (state.Divergence is { } divergence)
-        {
-            sb.AppendLine();
-            sb.AppendLine(divergence.Summary);
-        }
     }
 }

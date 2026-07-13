@@ -69,16 +69,19 @@ public static class Composition
         // Planning + forecasting.
         services.AddSingleton<IPlanningService, PlanningService>();
         services.AddSingleton<IForecaster>(_ => new MonteCarloForecaster(new SystemRandomSource()));
-        services.AddSingleton(_ => new ReferenceClassForecaster(new SystemRandomSource()));
+        services.AddSingleton(_ => new ReconciledForecaster(new SystemRandomSource()));
+        services.AddSingleton(_ => new SprintCutLineForecaster(new SystemRandomSource()));
         services.AddSingleton<CycleTimePointEstimator>();
         // Reference-class provider is resolved optionally (GetService): present in Excel mode, absent for Rovo.
+        // When absent the reconciler forecasts bottom-up only (no outside view to fold in).
         services.AddSingleton<IForecastService>(sp => new ForecastService(
             sp.GetRequiredService<IWorkflowEngine>(),
             sp.GetRequiredService<IForecaster>(),
+            sp.GetRequiredService<ReconciledForecaster>(),
+            sp.GetRequiredService<SprintCutLineForecaster>(),
             sp.GetRequiredService<CycleTimePointEstimator>(),
             sp.GetRequiredService<IClock>(),
-            sp.GetService<IReferenceClassProvider>(),
-            sp.GetRequiredService<ReferenceClassForecaster>()));
+            sp.GetService<IReferenceClassProvider>()));
 
         // Export.
         services.AddSingleton(_ => ReportExportService.CreateDefault());

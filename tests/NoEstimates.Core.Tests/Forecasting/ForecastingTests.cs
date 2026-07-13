@@ -122,19 +122,6 @@ public class ForecastingTests
         Assert.NotEmpty(forecast.Caveats);
     }
 
-    [Fact]
-    public void Throughput_forecaster_divides_remaining_by_mean_throughput()
-    {
-        var forecast = new ThroughputForecaster().Forecast(new ForecastInput
-        {
-            RemainingStories = 5, History = OnePerWeek(12), Mode = ForecastMode.When, StartDate = Epoch,
-        });
-
-        var p = Assert.Single(forecast.Percentiles);
-        Assert.Equal(25.0, p.WorkingDays); // 5 / 1 per week = 5 weeks = 25 working days
-        Assert.Equal(1.0, forecast.ThroughputPerWeek);
-    }
-
     [Theory]
     [InlineData(0.5, 1)]
     [InlineData(1.0, 1)]

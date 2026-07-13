@@ -20,11 +20,13 @@ public static class WorkflowPrompts
         2. noestimates_assess_complexity — simple ⇒ rely on general knowledge; needs_research ⇒ gather data.
         3. noestimates_find_similar_work — pull resolved similar tickets (cycle time + experts).
         4. noestimates_record_repos — list repos you can search; enables codebase answers + git experts.
-        5. noestimates_propose_stories — slice into 1-3 day stories. Split anything flagged too_big.
+        5. noestimates_propose_stories — slice into THIN VERTICAL slices (one customer-facing capability
+           each, across layers), ordered by value. Split anything flagged too_big. See the slicing rubric.
         6. noestimates_set_acceptance_criteria — testable criteria per story.
         7. Three-amigos: noestimates_refine_story / noestimates_verify_criterion until satisfied.
         8. noestimates_accept_story — accept each (blocked until criteria verified + questions resolved).
-        9. noestimates_forecast — produce the probabilistic forecast.
+        9. noestimates_forecast — check recent-window throughput (enough data? new team?), run inner + outer
+           loop, reconcile into ONE probabilistic forecast, and find the sprint cut-line. See the explainer.
         10. (estimates mode only) noestimates_estimate_points — 1-3 points per story.
         11. noestimates_export — write the plan to md/txt/docx/xlsx.
 
@@ -32,19 +34,32 @@ public static class WorkflowPrompts
         """;
 
     [McpServerPrompt(Name = "noestimates_slicing_rubric")]
-    [Description("How to slice stories small and consistent so estimation is unnecessary.")]
+    [Description("How to slice stories as thin vertical, value-delivering slices so estimation is unnecessary.")]
     public static string SlicingRubric() =>
         """
-        Slice for CONSISTENCY, not size labels. Every story should be doable in ≤1-3 days and follow
-        INVEST. Consistency is what makes count-based forecasting valid.
+        Slice VERTICALLY: each story is the THINNEST end-to-end thread that delivers observable value to a
+        customer — one narrow capability that cuts across whatever layers it needs (API + shell + UI +
+        data), not a technical layer on its own. "Thinnest possible" and consistent size is what makes
+        count-based forecasting valid and what delivers value fast.
+
+        The task smell (what NOT to do):
+        - Slicing by architectural layer — "all the REST endpoints", "the shell commands", "the UI".
+          A story confined to ONE layer that a user can't observe on its own is a TASK, not a slice.
+          If a capability like "stop a running job" is spread across a REST story + a shell story + a UI
+          story, collapse them into one thin vertical slice for that capability.
 
         Red flags that a story is too big:
-        - It says "and"/"then"/"plus" — that's multiple stories. Split on the conjunctions.
-        - It spans multiple layers or components with little shared work.
-        - Comparable past work routinely took more than ~3 days.
+        - It says "and"/"then"/"plus" or lists multiple capabilities — split it.
+        - It bundles several unrelated capabilities (a grab-bag), as opposed to one capability that
+          happens to touch several layers (that is a healthy vertical slice — keep it whole).
+        - Comparable past work for that capability routinely took more than ~3 days.
 
-        Prefer vertical slices that each deliver observable value. When the tool flags a story too_big,
-        use its split suggestions as a starting point and re-propose.
+        Order slices by value — do the most important customer-facing thing first. Minimise REWORK: sequence
+        so earlier slices don't have to be torn up by later ones; pull shared enablers forward only when a
+        near-term slice truly needs them, and name that dependency rather than hiding it in a bigger story.
+        Keep each slice comparable in size to the team's recent stories so throughput counting stays valid.
+        When you cannot responsibly size or slice something (missing context, an enabler you can't verify),
+        FLAG IT to a human with a clean handoff note instead of guessing.
         """;
 
     [McpServerPrompt(Name = "noestimates_three_amigos")]
@@ -76,11 +91,22 @@ public static class WorkflowPrompts
     [Description("How to present a forecast honestly as a range, not a commitment.")]
     public static string ForecastExplainer() =>
         """
-        Present forecasts as probability ranges, never a single date or an hour figure:
-        - P50 = coin-flip; P85/P95 = progressively safer commitments.
-        - State the throughput and sample size you used.
-        - If low confidence is flagged (sparse or noisy history), say so plainly and widen the range;
-          suggest gathering more comparable history rather than inventing precision.
-        Measure progress by accepted, working stories — and always do the most important story next.
+        Forecast the method's way — data check first, one reconciled range, never a single date or hours:
+
+        1. CHECK THE DATA FIRST. Measure the team's throughput from a recent window (last 3–6 months). Say
+           how much history there is. If it's thin (≈1 month), that's a NEW TEAM: use the available data as
+           the current rate and state that in the plan. Never fabricate confidence from sparse history.
+        2. RUN BOTH LOOPS. Inner (bottom-up): the stories you sliced vs recent throughput. Outer (reference
+           class): comparable epics from the last 3–6 months — did we do similar work, and what did it
+           actually take? Do an agree/disagree check on scope.
+        3. ONE RECONCILED MONTE CARLO. Emit a SINGLE forecast that folds in both — centred on the bottom-up
+           count, widened by the reference-class spread. When the two disagree sharply, widen the range AND
+           flag it to a human ("I sliced N, comparable epics needed ~M") rather than picking one silently.
+        4. SPRINT CUT-LINE, then forecast those stories. Use throughput to find how many slices fit a sprint
+           (safe P85 / likely P50 / stretch). If throughput is BURSTY (many idle weeks), the safe per-sprint
+           commitment may be zero — say so and forecast at the release horizon instead of promising a sprint.
+
+        Present P50 as a coin-flip and P85/P95 as progressively safer; state the throughput, window, and
+        sample size. Measure progress by accepted, working stories — and always do the most important one next.
         """;
 }

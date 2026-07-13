@@ -20,7 +20,11 @@ public class CliRunnerTests : IDisposable
         var store = new FileSystemWorkStateStore(_root);
         _engine = new WorkflowEngine(store, new FakeTracker());
         var forecasting = new ForecastService(
-            _engine, new MonteCarloForecaster(new SystemRandomSource(1)), new CycleTimePointEstimator());
+            _engine,
+            new MonteCarloForecaster(new SystemRandomSource(1)),
+            new ReconciledForecaster(new SystemRandomSource(1)),
+            new SprintCutLineForecaster(new SystemRandomSource(1)),
+            new CycleTimePointEstimator());
         _runner = new CliRunner(_engine, forecasting, ReportExportService.CreateDefault(), _root);
     }
 

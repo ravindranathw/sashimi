@@ -34,49 +34,54 @@ flowchart TD
 2. **Assess complexity** — *simple* (host LLM general knowledge) vs *needs_research* (past work + codebase).
 3. **Find similar work** — live JQL via Rovo → resolved tickets with cycle times + candidate experts.
 4. **Record repos** — so the agent can search code and identify experts from git history.
-5. **Propose stories** — sliced to ≤1–3 days; each gets a size flag and split suggestions from a cycle-time heuristic.
+5. **Propose stories** — **thin vertical slices**: each a single customer-facing capability across whatever layers it needs (REST + shell + UI, not a technical layer on its own), ≤1–3 days, ordered by value. Each gets a size flag and split suggestions from a cycle-time heuristic.
 6. **Acceptance criteria** + **three-amigos** refine/verify loop.
 7. **Accept** stories (blocked until criteria verified and questions resolved).
-8. **Forecast** — Monte Carlo over throughput → P50/P85/P95 working days / dates (or "how many by a date"), read through **two lenses** (see below).
+8. **Forecast** — check recent-window throughput (enough data? new team? bursty?), reconcile the inside + outside scope views into a **single** Monte Carlo → P50/P85/P95 working days / dates (or "how many by a date"), and derive the **sprint cut-line** (see below).
 9. *(estimates mode)* **Estimate points** — 1–3 per story.
 10. **Export** the plan to a document.
 
 **Answer-then-ask:** open questions are first answered from past work and the recorded codebases; only if still unresolved does the tool surface the likely **expert** (ranked from git history + ticket history) to relay to.
 
-## Forecasting: two lenses
+## Forecasting: data gate → one reconciled forecast → sprint cut-line
 
-#NoEstimates has one currency — **story count** and **throughput** — and time only ever enters through throughput, never as a per-item estimate. The forecast is honest about a blind spot the count hides: *did we slice this epic to the right size?* So it looks at the same question two ways and compares them.
+#NoEstimates has one currency — **story count** and **throughput** — and time only ever enters through throughput, never as a per-item estimate. The forecast runs in three moves.
 
-- **Inside view** (Duarte, bottom-up): the number of stories **we** sliced this epic into (`N`), run through a Monte Carlo bootstrap over the team's observed weekly throughput.
-- **Outside view** (reference class — Kahneman/Flyvbjerg, expressed the Duarte/Magennis way): ignore our slicing and ask how many stories **comparable completed epics** actually turned out to need. Each Monte Carlo trial **bootstraps a real story count** from that reference class *and* resamples throughput — so it carries both "how big is this really" and "how fast do we deliver" uncertainty.
+**1. Check the data first.** Before forecasting anything, it measures the team's throughput from a recent trailing window (last **3–6 months**) and states how much history there is, right in the plan. Thin history (≈1 month) is flagged as a **new team** and uses whatever is available as the current rate rather than fabricating a window. Idle weeks are kept, so a **bursty** flow — many zero-resolution weeks — is surfaced: that is the signal that the average lies and a sprint commitment is unsafe. The verdict is one of *Sufficient*, *NewTeamSparse*, or *Insufficient*, plus a staleness note when the newest data is old.
 
-Both lenses use the *same* throughput engine; only the story count differs. When they **agree**, that's confidence. When they **diverge** past a threshold (default **2×** on P85), the tool doesn't average them or pick one — it **surfaces the gap to a human**: *comparable epics needed ~M stories, you sliced N — likely under-sliced or missing scope.*
+**2. Two lenses, one reconciled forecast.** The forecast is honest about a blind spot the count hides: *did we slice this epic to the right size?* So it looks at scope two ways —
+
+- **Inside view** (Duarte, bottom-up): the number of stories **we** sliced this epic into (`N`).
+- **Outside view** (reference class — Kahneman/Flyvbjerg, expressed the Duarte/Magennis way): how many stories **comparable completed epics** actually turned out to need (median `M`).
+
+— and **reconciles them into a single Monte Carlo**, not two forecasts and a divergence report. Each trial draws a plausible remaining-story count **centred on `N` but spread by the reference class**, then resamples recent weekly throughput. When the two lenses **agree**, the range is tight; when they **diverge** past a threshold (default **2×**), the forecast **pulls the centre toward the reference class, widens the range, and flags a human** — *comparable epics needed ~M, you sliced N — likely under-sliced or missing scope* — rather than averaging or silently picking one.
+
+**3. The sprint cut-line.** Throughput tells you where a sprint likely cuts off — how many of the sliced stories fit one sprint, as a safe (**P85**) / likely (**P50**) / stretch commitment. On bursty history the safe commitment can be **zero**; the tool says so plainly and points you at the release horizon instead of promising a sprint.
 
 ```mermaid
 flowchart TD
-    subgraph IN["Inside view — our slices"]
-        S["Stories we sliced<br/>for THIS epic"] --> N["Story count N"]
+    W[("Recent-window throughput<br/>last 3–6 mo · idle weeks kept")]
+    W --> DQ{"Enough data?<br/>new team? bursty?"}
+    DQ --> GATE["Data-sufficiency verdict<br/>surfaced in the plan"]
+
+    subgraph SCOPE["Scope — two lenses"]
+        N["Inside: stories we sliced (N)"]
+        M["Outside: comparable epics'<br/>real counts (median M)"]
     end
-    subgraph OUT["Outside view — reference class"]
-        RC["Comparable completed epics<br/>from history"] --> RM["Their real story counts<br/>(e.g. 16–30, median 20)"]
-    end
-    TP[("Throughput history<br/>resolved stories / week")]
-
-    N --> MC1["Monte Carlo<br/>over throughput"]
-    RM --> MC2["Monte Carlo<br/>bootstrap scope × throughput"]
-    TP --> MC1
-    TP --> MC2
-
-    MC1 --> FI["Inside forecast<br/>P50 / P85 / P95"]
-    MC2 --> FO["Outside forecast<br/>P50 / P85 / P95"]
-
-    FI --> DIV{"Diverge<br/>≥ 2× on P85?"}
-    FO --> DIV
-    DIV -- "agree" --> OK["Higher confidence<br/>in the range"]
-    DIV -- "disagree" --> FLAG["Surface to human:<br/>likely under-sliced /<br/>missed scope"]
+    N --> REC["Reconcile scope<br/>centre on N, widen by M"]
+    M --> REC
+    REC --> DIV{"Diverge ≥ 2×?"}
+    DIV -- "agree" --> MC["Single reconciled<br/>Monte Carlo"]
+    DIV -- "disagree" --> FLAG["Widen range +<br/>flag a human"]
+    FLAG --> MC
+    W --> MC
+    MC --> F["Forecast P50/P85/P95"]
+    W --> CUT["Sprint cut-line<br/>commit / likely / stretch"]
+    F --> OUT["Plan: forecast + cut-line +<br/>data-sufficiency notes"]
+    CUT --> OUT
 ```
 
-The reference class is built from the same source as everything else — live Jira via Rovo, or the downloaded backlog export — behind `IReferenceClassProvider`, so no extra data feed is needed. The outside view is **additive**: with no comparable epics available, the forecast is exactly the inside view as before.
+The reference class, throughput window, and cut-line all come from the same source as everything else — live Jira via Rovo, or the downloaded backlog export — behind `IReferenceClassProvider`, so no extra data feed is needed. The outside view is **additive**: with no comparable epics available, the forecast is a clean bottom-up range. `"how many by a date"` mode keeps the plain Monte Carlo; the reconciliation applies to the headline `"when"` forecast.
 
 > **Data note.** #NoEstimates measures scope in *stories*, not durations — so the reference class compares **story counts**, never epic calendar spans (which, on real backlogs, are dominated by idle time and say little about size).
 
@@ -87,7 +92,7 @@ The reference class is built from the same source as everything else — live Ji
 | `NoEstimates.Core` | All logic — ticketing, Rovo client, persistence, workflow engine, planning, experts, forecasting, export. Fully unit-tested. |
 | `NoEstimates.Mcp` | MCP **server** adapter (stdio): tools + prompts + DI composition. |
 | `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. |
-| `tests/*` | xUnit suites (247 tests), plus an opt-in live-Rovo integration suite. |
+| `tests/*` | xUnit suites (256 tests), plus an opt-in live-Rovo integration suite. |
 
 Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` / `IReferenceClassProvider` — live Jira/Rovo and a downloaded Excel backlog today; Azure DevOps / GitHub Issues later, no Core changes).
 
@@ -138,6 +143,8 @@ Secrets are never logged (redacted in errors), sent over HTTPS only, and stored 
 ```
 
 To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"NOESTIMATES_BACKLOG_FILE": "<path-to-export.xlsx>"` (this implies `excel` mode); the same tools then read from the file.
+
+> **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/NoEstimates.Mcp/bin/Release/net8.0/NoEstimates.Mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
 
 Start the workflow with the `noestimates_workflow_guide` prompt, then call `noestimates_begin`.
 

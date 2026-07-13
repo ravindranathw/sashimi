@@ -37,11 +37,14 @@ public sealed record StateView
 
     public ForecastView? Forecast { get; init; }
 
-    /// <summary>The reference-class (outside) view forecast, when comparable epics were available.</summary>
-    public ForecastView? OutsideForecast { get; init; }
+    /// <summary>The team's recent-window throughput + data-sufficiency verdict behind the forecast.</summary>
+    public ThroughputView? Throughput { get; init; }
 
-    /// <summary>How the inside and outside views compare; <see cref="DivergenceView.Diverges"/> flags disagreement.</summary>
-    public DivergenceView? Divergence { get; init; }
+    /// <summary>How the bottom-up and reference-class scopes were reconciled; <see cref="ReconciliationView.FlagForHuman"/> asks for review.</summary>
+    public ReconciliationView? Reconciliation { get; init; }
+
+    /// <summary>Where a sprint likely cuts off at the team's recent throughput.</summary>
+    public SprintCutLineView? SprintCutLine { get; init; }
 
     public static StateView FromState(EpicState s) => new()
     {
@@ -80,15 +83,34 @@ public sealed record StateView
             CandidateExperts = q.CandidateExperts.Select(e => $"{e.Name} ({e.Reason})").ToList(),
         }).ToList(),
         Forecast = ToForecastView(s.Forecast),
-        OutsideForecast = ToForecastView(s.OutsideForecast),
-        Divergence = s.Divergence is { } d ? new DivergenceView
+        Throughput = s.Throughput is { } t ? new ThroughputView
         {
-            Diverges = d.Diverges,
-            Ratio = d.Ratio,
-            ComparedLevel = d.ComparedLevel,
-            InsideViewWorkingDays = d.InsideViewWorkingDays,
-            OutsideViewWorkingDays = d.OutsideViewWorkingDays,
-            Summary = d.Summary,
+            MeanPerWeek = t.MeanPerWeek,
+            SampleCount = t.SampleCount,
+            WindowDays = t.WindowDays,
+            Sufficiency = t.Sufficiency.ToString(),
+            Bursty = t.Bursty,
+            Notes = t.Notes,
+        } : null,
+        Reconciliation = s.Reconciliation is { } r ? new ReconciliationView
+        {
+            BottomUpCount = r.BottomUpCount,
+            ReferenceClassMedian = r.ReferenceClassMedian,
+            ReferenceClassSize = r.ReferenceClassSize,
+            ReconciledScope = r.ReconciledAnchor,
+            Diverges = r.Diverges,
+            Ratio = r.Ratio,
+            FlagForHuman = r.FlagForHuman,
+            Summary = r.Summary,
+        } : null,
+        SprintCutLine = s.SprintCutLine is { } c ? new SprintCutLineView
+        {
+            SprintLengthWeeks = c.SprintLengthWeeks,
+            CommitStories = c.CommitStories,
+            LikelyStories = c.LikelyStories,
+            StretchStories = c.StretchStories,
+            LowConfidence = c.LowConfidence,
+            Summary = c.Summary,
         } : null,
     };
 
@@ -188,20 +210,55 @@ public sealed record PercentileView
     public int? StoryCount { get; init; }
 }
 
-public sealed record DivergenceView
+public sealed record ThroughputView
 {
-    /// <summary>True when the inside and outside views disagree past the threshold — surface to a human.</summary>
+    public double MeanPerWeek { get; init; }
+
+    public int SampleCount { get; init; }
+
+    public int WindowDays { get; init; }
+
+    /// <summary>"Sufficient", "NewTeamSparse", or "Insufficient".</summary>
+    public string Sufficiency { get; init; } = "";
+
+    /// <summary>True when the rate is dominated by idle weeks / spikes — sprint commitment is unsafe.</summary>
+    public bool Bursty { get; init; }
+
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
+
+public sealed record ReconciliationView
+{
+    public int BottomUpCount { get; init; }
+
+    public int? ReferenceClassMedian { get; init; }
+
+    public int ReferenceClassSize { get; init; }
+
+    /// <summary>The reconciled central scope the single forecast was built around.</summary>
+    public int ReconciledScope { get; init; }
+
     public bool Diverges { get; init; }
 
-    /// <summary>How far apart the two views are (max/min of the compared percentiles, ≥ 1).</summary>
     public double? Ratio { get; init; }
 
-    /// <summary>Confidence level the two views were compared at (e.g. 85).</summary>
-    public int? ComparedLevel { get; init; }
+    /// <summary>True when the two views disagree enough that a human should confirm the scope.</summary>
+    public bool FlagForHuman { get; init; }
 
-    public double? InsideViewWorkingDays { get; init; }
+    public string Summary { get; init; } = "";
+}
 
-    public double? OutsideViewWorkingDays { get; init; }
+public sealed record SprintCutLineView
+{
+    public int SprintLengthWeeks { get; init; }
+
+    public int CommitStories { get; init; }
+
+    public int LikelyStories { get; init; }
+
+    public int StretchStories { get; init; }
+
+    public bool LowConfidence { get; init; }
 
     public string Summary { get; init; } = "";
 }

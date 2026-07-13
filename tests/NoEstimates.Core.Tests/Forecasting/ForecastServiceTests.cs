@@ -23,7 +23,12 @@ public class ForecastServiceTests : IDisposable
         _store = new FileSystemWorkStateStore(_root, _clock);
         _engine = new WorkflowEngine(_store, new FakeIssueTracker(), _clock);
         _service = new ForecastService(
-            _engine, new MonteCarloForecaster(new SystemRandomSource(seed: 42)), new CycleTimePointEstimator(), _clock);
+            _engine,
+            new MonteCarloForecaster(new SystemRandomSource(seed: 42)),
+            new ReconciledForecaster(new SystemRandomSource(seed: 42)),
+            new SprintCutLineForecaster(new SystemRandomSource(seed: 42)),
+            new CycleTimePointEstimator(),
+            _clock);
     }
 
     public void Dispose()
@@ -117,39 +122,45 @@ public class ForecastServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Forecast_without_a_reference_class_provider_leaves_the_outside_view_empty()
+    public async Task Forecast_without_a_reference_class_provider_is_bottom_up_only()
     {
         await SeedAcceptedAsync(estimatesMode: false);
 
         var state = await _service.ForecastAsync(Key, new ForecastRequest { StartDate = Epoch });
 
         Assert.NotNull(state.Forecast);
-        Assert.Null(state.OutsideForecast);
-        Assert.Null(state.Divergence);
+        Assert.NotNull(state.Throughput);
+        Assert.NotNull(state.SprintCutLine);
+        Assert.NotNull(state.Reconciliation);
+        Assert.Equal(0, state.Reconciliation!.ReferenceClassSize); // no outside view available
+        Assert.False(state.Reconciliation.Diverges);
     }
 
     [Fact]
-    public async Task Forecast_adds_outside_view_and_flags_divergence_when_reference_class_available()
+    public async Task Forecast_reconciles_inside_and_outside_and_flags_divergence()
     {
         await SeedAcceptedAsync(estimatesMode: false);
         var service = new ForecastService(
             _engine,
             new MonteCarloForecaster(new SystemRandomSource(seed: 42)),
+            new ReconciledForecaster(new SystemRandomSource(seed: 42)),
+            new SprintCutLineForecaster(new SystemRandomSource(seed: 42)),
             new CycleTimePointEstimator(),
             _clock,
-            new FakeReferenceClassProvider(20, 22, 24, 26, 28),
-            new ReferenceClassForecaster(new SystemRandomSource(seed: 42)));
+            new FakeReferenceClassProvider(20, 22, 24, 26, 28));
 
         var state = await service.ForecastAsync(Key, new ForecastRequest { StartDate = Epoch });
 
-        Assert.NotNull(state.Forecast);          // inside view: our 3 sliced stories
-        Assert.NotNull(state.OutsideForecast);   // outside view: comparable epics
-        Assert.Equal(24, state.OutsideForecast!.RemainingStoryCount); // median of 20,22,24,26,28
-        Assert.NotNull(state.Divergence);
-        // 3 sliced stories vs a ~24-story reference class → the two views must disagree.
-        Assert.True(state.Divergence!.Diverges);
+        Assert.NotNull(state.Forecast);
+        Assert.NotNull(state.Reconciliation);
+        Assert.Equal(24, state.Reconciliation!.ReferenceClassMedian); // median of 20,22,24,26,28
+        // 3 sliced stories vs a ~24-story reference class → the two views disagree and a human is flagged.
+        Assert.True(state.Reconciliation.Diverges);
+        Assert.True(state.Reconciliation.FlagForHuman);
+        Assert.True(state.Reconciliation.ReconciledAnchor > 3);       // scope pulled toward the reference class
+        Assert.True(state.Forecast!.LowConfidence);
 
-        Assert.Contains("Outside view", service.Explain(state), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("disagree", service.Explain(state), StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class FakeReferenceClassProvider : IReferenceClassProvider

@@ -53,14 +53,17 @@ public sealed record EpicState
     /// <summary>Open questions raised during planning, with recommended answers / candidate experts.</summary>
     public IReadOnlyList<OpenQuestion> Questions { get; init; } = [];
 
-    /// <summary>The inside-view empirical forecast (our sliced story count), once produced. Never contains hours.</summary>
+    /// <summary>The single reconciled empirical forecast (inside + outside view folded into one), once produced. Never hours.</summary>
     public Forecast? Forecast { get; init; }
 
-    /// <summary>The outside-view (reference-class) forecast, when comparable epics were available; else null.</summary>
-    public Forecast? OutsideForecast { get; init; }
+    /// <summary>The team's recent-window throughput and data-sufficiency verdict behind the forecast; null until forecast.</summary>
+    public ThroughputProfile? Throughput { get; init; }
 
-    /// <summary>How the inside and outside views compare — the divergence flag surfaced to a human.</summary>
-    public ForecastDivergence? Divergence { get; init; }
+    /// <summary>How the bottom-up (inside) and reference-class (outside) scopes were reconciled into one forecast.</summary>
+    public ScopeReconciliation? Reconciliation { get; init; }
+
+    /// <summary>Where a sprint likely cuts off at the team's recent throughput (which stories to forecast next).</summary>
+    public SprintCutLine? SprintCutLine { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; }
 

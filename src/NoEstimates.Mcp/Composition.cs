@@ -45,7 +45,7 @@ public static class Composition
         // Excel backlog backend: read tickets and similar work from a downloaded Jira export, no token needed.
         if (options.Source == TicketSource.Excel)
         {
-            services.AddSingleton(_ => new ExcelBacklog(options.BacklogFile, new ClosedXmlBacklogTableReader()));
+            services.AddSingleton(_ => new ExcelBacklog(options.BacklogFile, BacklogTableReaderFor(options.BacklogFile)));
             services.AddSingleton<IIssueTracker>(sp => new ExcelBacklogIssueTracker(sp.GetRequiredService<ExcelBacklog>()));
             services.AddSingleton<IPastWorkProvider>(sp =>
                 new ExcelBacklogPastWorkProvider(sp.GetRequiredService<ExcelBacklog>(), sp.GetRequiredService<IClock>()));
@@ -88,6 +88,16 @@ public static class Composition
 
         return services;
     }
+
+    /// <summary>
+    /// Picks the backlog reader by file extension: <c>.csv</c> is parsed as RFC 4180 text, anything else
+    /// (typically <c>.xlsx</c>) is read with ClosedXML. A null path defaults to the Excel reader; the
+    /// lazy <see cref="ExcelBacklog"/> only surfaces the "no file configured" error when actually used.
+    /// </summary>
+    private static IBacklogTableReader BacklogTableReaderFor(string? filePath) =>
+        filePath is not null && Path.GetExtension(filePath).Equals(".csv", StringComparison.OrdinalIgnoreCase)
+            ? new CsvBacklogTableReader()
+            : new ClosedXmlBacklogTableReader();
 }
 
 /// <summary>Fails with a clear message when a Rovo token is needed but none was configured.</summary>

@@ -2,6 +2,13 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+
+    <!-- Package as a .NET global tool so the MCP server launches by command name (`noestimates-mcp`). -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>noestimates-mcp</ToolCommandName>
+    <PackageId>NoEstimates.Mcp</PackageId>
+    <Version>0.1.0</Version>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\nupkg</PackageOutputPath>
   </PropertyGroup>
 
   <ItemGroup>

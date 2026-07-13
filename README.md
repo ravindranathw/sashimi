@@ -113,7 +113,7 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | --- | --- | --- |
 | `NOESTIMATES_STATE_ROOT` | `./.noestimates` | Where resumable state is written. |
 | `NOESTIMATES_TICKET_SOURCE` | `rovo` | `rovo` (live) or `excel` (downloaded backlog). Inferred as `excel` if `NOESTIMATES_BACKLOG_FILE` is set. |
-| `NOESTIMATES_BACKLOG_FILE` | — | Path to a Jira backlog export (`.xlsx`) used in `excel` mode. No Atlassian token needed. |
+| `NOESTIMATES_BACKLOG_FILE` | — | Path to a Jira backlog export used in `excel` mode. `.csv` is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML. No Atlassian token needed. |
 | `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. |
 | `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
 | `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
@@ -122,6 +122,26 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | `ATLASSIAN_USER_EMAIL` | — | Optional, for some endpoints. |
 
 Secrets are never logged (redacted in errors), sent over HTTPS only, and stored at rest via `ISecretStore` (Windows DPAPI; file fallback). Tokens are never written to the state folder. Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
+
+### Install as a global tool (use from any repo)
+
+To slice tickets from **any** repo without cloning this one or running `dotnet run`, install the MCP
+server as a .NET global tool and register it once at the VS Code user level. `install.ps1` does the whole
+thing: it packs and installs the `noestimates-mcp` tool, asks for your backlog file and a data directory,
+copies the backlog there, and adds a `no-estimates` server to your VS Code **user** `mcp.json` (leaving
+your other servers untouched).
+
+```powershell
+git clone <repo> ; cd no-estimates
+./install.ps1                     # prompts for the backlog CSV path and a data directory
+# or non-interactively:
+./install.ps1 -BacklogCsv C:\exports\jira.csv -DataDir D:\noestimates-data
+```
+
+Requires the .NET 8 SDK and `%USERPROFILE%\.dotnet\tools` on `PATH` (added on first global-tool install;
+open a fresh terminal). Afterwards, restart VS Code, open any repo, switch Copilot to **Agent mode**, and
+ask it to slice a Jira key (e.g. *"slice PROJ-123"*). Re-run the script to point at a different backlog.
+The installed tool is a snapshot — after changing MCP code, re-run `install.ps1` to rebuild and update it.
 
 ### Use from a host agent (e.g. Claude Code)
 

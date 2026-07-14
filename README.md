@@ -43,6 +43,21 @@ flowchart TD
 
 **Answer-then-ask:** open questions are first answered from past work and the recorded codebases; only if still unresolved does the tool surface the likely **expert** (ranked from git history + ticket history) to relay to.
 
+## Human intervention
+
+The tool is **not autonomous** — the host LLM does the reasoning, but it is instructed (via the workflow prompts) to hand control back to a human at defined checkpoints rather than guess. The intervention points, in order:
+
+| # | When | What the tool does | What the human decides |
+| --- | --- | --- | --- |
+| 1 | **Repo intake** (before slicing) | The agent must **ask which repository/repositories** this epic touches before `record_repos`. It does not guess. | Which repos to search. Say *"use the same repo(s) for every epic"* once and it stops re-asking and reuses them. |
+| 2 | **Thin-context gate** (before slicing) | `TicketContextHeuristics` flags an epic as **poor-context** (no/short description, no labels or components). The next-action guidance then tells the agent to **stop and raise open questions** instead of slicing a bare title. | Supply the missing scope by answering the open questions. |
+| 3 | **Open questions** (during refinement) | Unanswered questions are first **answered from data** (past work + recorded codebases). If still unresolved, the tool **surfaces the likely expert** (git + ticket history) to relay to. | Answer the relayed question, or confirm the data-derived answer. |
+| 4 | **Story flags** (after slicing) | Each story carries a **size flag** (`too_big` / `unknown`) and a **grounding** marker (which slices are guesses vs grounded in the ticket/past work). | Which flagged stories to split or refine. |
+| 5 | **Three-amigos refinement** (offered, not forced) | Once the plan is produced (forecast + export done), the agent **lists the stories that still need attention and asks** whether to run a three-amigos pass. If yes, it walks them **one story at a time**, pausing between stories. Three-amigos = developer + PO + tester/QA **perspectives the one agent adopts** — not three separate agents. | Whether to refine now, and story-by-story: intent, criteria, and answers to gaps. |
+| 6 | **Accept gate** | `accept_story` **blocks** on missing/unverified acceptance criteria or unresolved open questions (override with `force=true`). A refined story must be **re-accepted**. | Verify criteria / resolve questions, or explicitly force-accept. |
+| 7 | **Forecast divergence** | When the inside view (stories you sliced, `N`) and the outside reference class (`M`) **diverge ≥2×**, the forecast **widens the range and flags a human** — *"I sliced N, comparable epics needed ~M"* — rather than silently picking one. | Whether scope is under-sliced / missing, and how to react. |
+| 8 | **Data-sufficiency verdict** | Throughput is graded *Sufficient* / *NewTeamSparse* / *Insufficient*; **bursty** history (many idle weeks) can make the safe sprint commitment **zero**, and the tool says so plainly. | Whether a sprint commitment is safe, or to plan at the release horizon instead. |
+
 ## Forecasting: data gate → one reconciled forecast → sprint cut-line
 
 #NoEstimates has one currency — **story count** and **throughput** — and time only ever enters through throughput, never as a per-item estimate. The forecast runs in three moves.

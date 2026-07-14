@@ -19,7 +19,10 @@ public static class WorkflowPrompts
         1. noestimates_begin — fetch the ticket.
         2. noestimates_assess_complexity — simple ⇒ rely on general knowledge; needs_research ⇒ gather data.
         3. noestimates_find_similar_work — pull resolved similar tickets (cycle time + experts).
-        4. noestimates_record_repos — list repos you can search; enables codebase answers + git experts.
+        4. noestimates_record_repos — ASK the user which repository/repositories this epic touches before
+           recording them; do NOT guess. Skip asking ONLY if the user has already said to reuse the same
+           repo(s) for every epic — then reuse those without re-asking. Repos enable codebase answers +
+           git-history experts.
         5. noestimates_propose_stories — slice into THIN VERTICAL slices (one customer-facing capability
            each, across layers), ordered by value. Split anything flagged too_big. See the slicing rubric.
         6. noestimates_set_acceptance_criteria — testable criteria per story.
@@ -29,6 +32,17 @@ public static class WorkflowPrompts
            loop, reconcile into ONE probabilistic forecast, and find the sprint cut-line. See the explainer.
         10. (estimates mode only) noestimates_estimate_points — 1-3 points per story.
         11. noestimates_export — write the plan to md/txt/docx/xlsx.
+
+        HUMAN IN THE LOOP — you do not decide alone; hand off to the user at these checkpoints:
+        - Repos (step 4): ask which repo(s), unless a standing "same repos for every epic" default was given.
+        - Thin context: if the ticket is flagged poor-context (contextGaps), STOP and raise open questions
+          with noestimates_record_open_question before slicing — do not invent scope from a bare title.
+        - Open questions: answer from data first (noestimates_recommend_answer); only then relay to the
+          surfaced expert. Accepting a story is blocked while its questions are unresolved.
+        - After the plan is produced (forecast + export done), DO NOT stop silently. Tell the user which
+          stories still need attention (size flag too_big/unknown, guessed grounding, or open questions)
+          and ASK: "Want me to run a three-amigos refinement pass on these now?" If yes, walk them
+          story-by-story via the noestimates_three_amigos loop; each refined story must be re-accepted.
 
         Resume any time with noestimates_resume; state is durable on disk.
         """;
@@ -66,12 +80,18 @@ public static class WorkflowPrompts
     [Description("How to run the three-amigos refinement loop on each story.")]
     public static string ThreeAmigos() =>
         """
-        Three-amigos = developer + product owner + tester/QA perspectives. For each story:
+        Three-amigos = developer + product owner + tester/QA perspectives — three lenses YOU (the host
+        agent) adopt in turn, not three separate agents. This pass is HUMAN-DRIVEN: offer it, don't force
+        it. When stories need attention (size flag too_big/unknown, guessed grounding, or open questions),
+        ask the user "Want me to run three-amigos refinement on these?" and only proceed if they agree.
+
+        Then, working ONE STORY AT A TIME (start with the flagged ones):
         - Confirm the intent ("so that ...") is real user value.
         - Make every acceptance criterion specific and testable; verify each with the right person.
-        - Surface ambiguities as open questions (noestimates_record_open_question).
+        - Surface ambiguities as open questions (noestimates_record_open_question); resolve with the user.
         - Refine (noestimates_refine_story) and loop until all three perspectives are satisfied.
-        Only then accept the story. A refined story must be re-accepted.
+        Only then accept the story. A refined story must be re-accepted. Pause for the user between stories
+        rather than refining the whole backlog in one silent sweep.
         """;
 
     [McpServerPrompt(Name = "noestimates_answer_then_ask")]

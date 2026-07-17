@@ -2,7 +2,7 @@
 
 A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast** — following **#NoEstimates** (Vasco Duarte, Woody Zuill). It slices work small and consistent enough that estimation becomes unnecessary, and forecasts from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
 
-It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
+It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.csv` or `.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
 
 > **No hours, ever.** Forecasts are probability ranges (P50/P85/P95). An opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates — still never hours.
 
@@ -177,7 +177,7 @@ The installed tool is a snapshot — after changing MCP code, re-run `install.ps
 }
 ```
 
-To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"NOESTIMATES_BACKLOG_FILE": "<path-to-export.xlsx>"` (this implies `excel` mode); the same tools then read from the file.
+To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"NOESTIMATES_BACKLOG_FILE": "<path-to-export.csv|xlsx>"` (this implies `excel` mode); the same tools then read from the file — `.csv` is parsed as text, `.xlsx` via ClosedXML.
 
 > **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/NoEstimates.Mcp/bin/Release/net8.0/NoEstimates.Mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
 
@@ -188,7 +188,7 @@ Start the workflow with the `noestimates_workflow_guide` prompt, then call `noes
 The CLI handles the non-LLM steps; story slicing and three-amigos refinement are driven by a host agent.
 
 ```bash
-noestimates begin PROJ-123 [--estimates] [--backlog backlog.xlsx]
+noestimates begin PROJ-123 [--estimates] [--backlog backlog.csv|backlog.xlsx]
 noestimates status PROJ-123
 noestimates resume PROJ-123
 noestimates list
@@ -196,8 +196,9 @@ noestimates forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
 noestimates export PROJ-123 --format md|txt|docx|xlsx [--out path]
 ```
 
-Pass `--backlog <file.xlsx>` to read the epic, its child stories, and similar past work from a
-**downloaded Jira backlog export** instead of a live Rovo connection — no Atlassian token required.
+Pass `--backlog <file.csv|file.xlsx>` to read the epic, its child stories, and similar past work from a
+**downloaded Jira backlog export** instead of a live Rovo connection — no Atlassian token required. A
+`.csv` file is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML.
 Export the backlog from Jira (Issues → Export → Excel CSV/“all fields”) including at least the
 **Key**, **Summary**, **Status**, **Created**, and **Resolved** columns; **Labels**, **Component/s**,
 **Issue Type**, **Assignee**, and **Parent**/**Epic Link** improve similarity, cycle time, and child

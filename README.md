@@ -138,25 +138,30 @@ Set via environment variables (the MCP server and CLI read the same ones):
 
 Secrets are never logged (redacted in errors), sent over HTTPS only, and stored at rest via `ISecretStore` (Windows DPAPI; file fallback). Tokens are never written to the state folder. Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
 
-### Install as a global tool (use from any repo)
+### Install as a tool (use from any repo)
 
 To slice tickets from **any** repo without cloning this one or running `dotnet run`, install the MCP
-server as a .NET global tool and register it once at the VS Code user level. `install.ps1` does the whole
-thing: it packs and installs the `noestimates-mcp` tool, asks for your backlog file and a data directory,
-copies the backlog there, and adds a `no-estimates` server to your VS Code **user** `mcp.json` (leaving
-your other servers untouched).
+server as a .NET tool and register it once at the VS Code user level. `install.ps1` does the whole thing:
+it packs the `noestimates-mcp` tool and prompts for three things — your **backlog CSV**, a **data
+directory** for the backlog + planning state, and a **tool directory** to install into — then copies the
+backlog there and adds a `no-estimates` server to your VS Code **user** `mcp.json` (leaving your other
+servers untouched).
 
 ```powershell
 git clone <repo> ; cd no-estimates
-./install.ps1                     # prompts for the backlog CSV path and a data directory
+./install.ps1                     # prompts for the backlog CSV, a data directory, and a tool directory
 # or non-interactively:
-./install.ps1 -BacklogCsv C:\exports\jira.csv -DataDir D:\noestimates-data
+./install.ps1 -BacklogCsv C:\exports\jira.csv -DataDir D:\noestimates-data -ToolPath D:\noestimates-data\tools
 ```
 
-Requires the .NET 8 SDK and `%USERPROFILE%\.dotnet\tools` on `PATH` (added on first global-tool install;
-open a fresh terminal). Afterwards, restart VS Code, open any repo, switch Copilot to **Agent mode**, and
-ask it to slice a Jira key (e.g. *"slice PROJ-123"*). Re-run the script to point at a different backlog.
-The installed tool is a snapshot — after changing MCP code, re-run `install.ps1` to rebuild and update it.
+The tool is installed with `dotnet tool install --tool-path <dir>` into the **directory you choose**, not
+the default `%USERPROFILE%\.dotnet\tools` on `C:` (which many orgs lock down) — so pick any location you
+can write to (the prompt defaults to `<DataDir>\tools`). The generated config points at the tool's **full
+path**, so it does **not** need to be on `PATH`. Requires only the .NET 8 SDK.
+
+Afterwards, restart VS Code, open any repo, switch Copilot to **Agent mode**, and ask it to slice a Jira
+key (e.g. *"slice PROJ-123"*). Re-run the script to point at a different backlog. The installed tool is a
+snapshot — after changing MCP code, re-run `install.ps1` to rebuild and update it.
 
 ### Use from a host agent (e.g. Claude Code)
 

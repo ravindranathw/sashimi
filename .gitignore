@@ -34,3 +34,7 @@ secrets.json
 # OS
 .DS_Store
 Thumbs.db
+samples/hudi-backlog.xlsx
+samples/ignite-backlog.xlsx
+samples/springxd-backlog.md
+samples/springxd-backlog.xlsx

@@ -174,15 +174,23 @@ public sealed class ReconciledForecaster
         }
 
         Array.Sort(weeksToFinish);
+
+        // A bootstrap over a thin sample under-represents the tail. Widen the upper percentiles away from the
+        // P50 anchor by the sample-size factor so a small sample yields an honestly wider range. This only
+        // ever pushes a date LATER (weeks below P50 keep a zero delta), never more optimistic.
+        var medianWeeks = Percentile(weeksToFinish, 50);
+        var widen = throughput.SampleWidenFactor;
         var percentiles = levels
             .Select(level =>
             {
                 var weeks = Percentile(weeksToFinish, level);
+                var widened = weeks + (int)Math.Round(
+                    Math.Max(0, weeks - medianWeeks) * (widen - 1.0), MidpointRounding.AwayFromZero);
                 return new ForecastPercentile
                 {
                     Level = level,
-                    WorkingDays = Math.Round(weeks * WorkingDaysPerWeek, 1),
-                    Date = startDate?.AddDays(weeks * 7),
+                    WorkingDays = Math.Round(widened * WorkingDaysPerWeek, 1),
+                    Date = startDate?.AddDays(widened * 7),
                 };
             })
             .ToList();
@@ -195,7 +203,8 @@ public sealed class ReconciledForecaster
             ThroughputPerWeek = throughput.MeanPerWeek,
             Percentiles = percentiles,
             LowConfidence = reconciliation.FlagForHuman || throughput.Bursty
-                || throughput.Sufficiency != DataSufficiency.Sufficient,
+                || throughput.Sufficiency != DataSufficiency.Sufficient
+                || throughput.SampleWidenFactor > 1.0,
             Caveats = Caveats(reconciliation, throughput, null),
         };
 

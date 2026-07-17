@@ -116,6 +116,9 @@ public static class WorkflowPrompts
         1. CHECK THE DATA FIRST. Measure the team's throughput from a recent window (last 3–6 months). Say
            how much history there is. If it's thin (≈1 month), that's a NEW TEAM: use the available data as
            the current rate and state that in the plan. Never fabricate confidence from sparse history.
+           Aim for ≥10 resolved items in the window; below that the forecast WIDENS its upper tail (P85/P95)
+           in proportion to how thin the sample is and flags low confidence — present the wider range as-is,
+           don't narrow it back down.
         2. RUN BOTH LOOPS. Inner (bottom-up): the stories you sliced vs recent throughput. Outer (reference
            class): comparable epics from the last 3–6 months — did we do similar work, and what did it
            actually take? Do an agree/disagree check on scope.

@@ -90,6 +90,39 @@ public class TeamThroughputAnalyzerTests
     }
 
     [Fact]
+    public void Ample_sample_does_not_widen_the_forecast()
+    {
+        var history = OnePerWeekEnding(30, AsOf); // ~26 items in the window, ≥ MinSamples
+
+        var profile = TeamThroughputAnalyzer.Analyze(history, AsOf);
+
+        Assert.True(profile.SampleCount >= TeamThroughputAnalyzer.MinSamples);
+        Assert.Equal(1.0, profile.SampleWidenFactor);
+    }
+
+    [Fact]
+    public void Thin_sample_widens_the_forecast_tail()
+    {
+        // Five resolved items across ~4 months: enough span to not be a "new team", but far fewer than
+        // MinSamples in the window — the bootstrap can't see the true spread, so the tail must widen.
+        var history = new List<FlowSample>
+        {
+            Resolved(0, AsOf),
+            Resolved(1, AsOf.AddDays(-30)),
+            Resolved(2, AsOf.AddDays(-60)),
+            Resolved(3, AsOf.AddDays(-90)),
+            Resolved(4, AsOf.AddDays(-120)),
+        };
+
+        var profile = TeamThroughputAnalyzer.Analyze(history, AsOf);
+
+        Assert.True(profile.SampleCount < TeamThroughputAnalyzer.MinSamples);
+        Assert.True(profile.SampleWidenFactor > 1.0);
+        Assert.InRange(profile.SampleWidenFactor, 1.0, TeamThroughputAnalyzer.MaxSampleWiden);
+        Assert.Contains(profile.Notes, n => n.Contains("widened", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Stale_data_relative_to_now_is_noted()
     {
         var history = OnePerWeekEnding(30, AsOf.AddYears(-2)); // last activity two years before asOf

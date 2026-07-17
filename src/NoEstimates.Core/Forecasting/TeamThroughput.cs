@@ -44,6 +44,15 @@ public sealed record ThroughputProfile
 
     public double ZeroWeekFraction { get; init; }
 
+    /// <summary>
+    /// Multiplier the delivery forecaster applies to widen the upper tail (P85/P95) when the sample is thin
+    /// (fewer than <see cref="TeamThroughputAnalyzer.MinSamples"/> resolved items in the window): 1.0 when
+    /// the sample is adequate, rising toward <see cref="TeamThroughputAnalyzer.MaxSampleWiden"/> as it
+    /// shrinks. A bootstrap over few observations understates real spread, so a small sample must produce a
+    /// wider, more honest range rather than false precision. Only ever pushes dates later, never earlier.
+    /// </summary>
+    public double SampleWidenFactor { get; init; } = 1.0;
+
     public IReadOnlyList<string> Notes { get; init; } = [];
 
     /// <summary>True when there is a usable (non-empty, non-zero) throughput distribution to forecast from.</summary>
@@ -67,6 +76,12 @@ public static class TeamThroughputAnalyzer
 
     /// <summary>Aim for at least this many samples in the window before calling the rate reliable.</summary>
     public const int MinSamples = 10;
+
+    /// <summary>
+    /// Cap on how much a thin sample widens the delivery forecast's upper tail — reached as the sample
+    /// approaches zero. At <see cref="MinSamples"/> or more the factor is 1.0 (no widening).
+    /// </summary>
+    public const double MaxSampleWiden = 2.0;
 
     /// <summary>At or above this fraction of idle weeks the distribution is called bursty.</summary>
     public const double BurstyZeroWeekFraction = 0.4;
@@ -129,10 +144,12 @@ public static class TeamThroughputAnalyzer
                 $"{inWindow.Count} item(s) at {mean:0.00}/week.");
         }
 
+        var sampleWiden = SampleWiden(inWindow.Count);
         if (inWindow.Count < MinSamples)
         {
-            notes.Add($"Only {inWindow.Count} resolved item(s) in the window (aim for ≥{MinSamples}); " +
-                      "read the rate as directional.");
+            notes.Add($"Only {inWindow.Count} resolved item(s) in the window (aim for ≥{MinSamples}) — the " +
+                      $"forecast's upper tail (P85/P95) is widened ×{sampleWiden:0.0#} to reflect the " +
+                      "small-sample uncertainty, not a directional read.");
         }
 
         if (bursty)
@@ -160,8 +177,25 @@ public static class TeamThroughputAnalyzer
             Sufficiency = sufficiency,
             Bursty = bursty,
             ZeroWeekFraction = Math.Round(zeroFraction, 2),
+            SampleWidenFactor = sampleWiden,
             Notes = notes,
         };
+    }
+
+    /// <summary>
+    /// How much to widen the forecast's upper tail for a thin sample: 1.0 at or above <see cref="MinSamples"/>,
+    /// ramping linearly toward <see cref="MaxSampleWiden"/> as the sample shrinks to zero. A bootstrap over
+    /// few observations can't see the true spread, so the range must be widened to stay honest.
+    /// </summary>
+    private static double SampleWiden(int sampleCount)
+    {
+        if (sampleCount >= MinSamples)
+        {
+            return 1.0;
+        }
+
+        var missing = (double)(MinSamples - sampleCount) / MinSamples; // 0 (at MinSamples) .. 1 (at zero)
+        return Math.Round(1.0 + ((MaxSampleWiden - 1.0) * missing), 2);
     }
 
     /// <summary>Weekly resolution counts over the fixed [start, end] span, including leading/trailing idle weeks.</summary>

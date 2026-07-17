@@ -64,6 +64,8 @@ The tool is **not autonomous** — the host LLM does the reasoning, but it is in
 
 **1. Check the data first.** Before forecasting anything, it measures the team's throughput from a recent trailing window (last **3–6 months**) and states how much history there is, right in the plan. Thin history (≈1 month) is flagged as a **new team** and uses whatever is available as the current rate rather than fabricating a window. Idle weeks are kept, so a **bursty** flow — many zero-resolution weeks — is surfaced: that is the signal that the average lies and a sprint commitment is unsafe. The verdict is one of *Sufficient*, *NewTeamSparse*, or *Insufficient*, plus a staleness note when the newest data is old.
 
+Because a Monte Carlo is only as trustworthy as the sample it resamples, the forecast targets **≥10 resolved items** in the window. Below that, it doesn't fake precision: the delivery forecast's **upper tail (P85/P95) is widened** — by a factor that grows as the sample shrinks (up to ~2× at near-zero data) — pushing the safe dates **later, never earlier**, and the run is marked low-confidence. A thin sample therefore produces an honestly wider range, not a confident-looking wrong one.
+
 **2. Two lenses, one reconciled forecast.** The forecast is honest about a blind spot the count hides: *did we slice this epic to the right size?* So it looks at scope two ways —
 
 - **Inside view** (Duarte, bottom-up): the number of stories **we** sliced this epic into (`N`).

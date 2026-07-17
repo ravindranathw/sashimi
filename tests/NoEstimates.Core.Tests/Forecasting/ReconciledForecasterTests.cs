@@ -116,6 +116,34 @@ public class ReconciledForecasterTests
     }
 
     [Fact]
+    public void Thin_sample_widens_the_upper_tail_but_not_the_median()
+    {
+        var weekly = new[] { 0, 1, 2 }; // varied pace, so the outcome distribution has a real tail
+        ThroughputProfile Profile(double widen) => new()
+        {
+            WeeklyThroughput = weekly,
+            MeanPerWeek = 1.0,
+            SampleCount = 6,
+            WindowDays = 183,
+            Sufficiency = DataSufficiency.Sufficient,
+            SampleWidenFactor = widen,
+        };
+
+        // Same seed + same throughput ⇒ identical raw simulation; only the widen factor differs.
+        var narrow = new ReconciledForecaster(new SystemRandomSource(seed: 99))
+            .Forecast(12, [], Profile(1.0), Epoch, iterations: 5000).Forecast;
+        var widened = new ReconciledForecaster(new SystemRandomSource(seed: 99))
+            .Forecast(12, [], Profile(1.5), Epoch, iterations: 5000).Forecast;
+
+        double Wd(Forecast f, int level) => f.Percentiles.Single(p => p.Level == level).WorkingDays!.Value;
+
+        Assert.Equal(Wd(narrow, 50), Wd(widened, 50));   // the P50 anchor is unchanged
+        Assert.True(Wd(widened, 95) > Wd(narrow, 95));   // the upper tail is pushed later
+        Assert.True(Wd(widened, 85) >= Wd(narrow, 85));
+        Assert.True(widened.LowConfidence);              // a thin sample is flagged low-confidence
+    }
+
+    [Fact]
     public void No_usable_throughput_yields_no_percentiles()
     {
         var empty = new ThroughputProfile { Sufficiency = DataSufficiency.Insufficient };

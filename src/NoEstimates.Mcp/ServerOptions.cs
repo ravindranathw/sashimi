@@ -27,6 +27,16 @@ public sealed record ServerOptions
     /// <summary>Path to the Jira backlog export, used when <see cref="Source"/> is Excel.</summary>
     public string? BacklogFile { get; init; }
 
+    /// <summary>Key prefix for brand-new items authored via the refine tool (e.g. DRAFT-1).</summary>
+    public string DraftKeyPrefix { get; init; } = "DRAFT";
+
+    /// <summary>Where finalized authored items are appended. Never the source export. Defaults under the state root.</summary>
+    public string? AuthoredBacklogFile { get; init; }
+
+    /// <summary>The effective authored-backlog path (explicit, or the default under the state root).</summary>
+    public string AuthoredBacklogPath =>
+        AuthoredBacklogFile ?? Path.Combine(StateRoot, "authored-backlog.csv");
+
     public static ServerOptions FromEnvironment()
     {
         var stateRoot = Env("NOESTIMATES_STATE_ROOT")
@@ -52,6 +62,8 @@ public sealed record ServerOptions
             ApiToken = Env("ATLASSIAN_API_TOKEN"),
             Source = source,
             BacklogFile = backlogFile,
+            DraftKeyPrefix = Env("NOESTIMATES_DRAFT_PREFIX") ?? "DRAFT",
+            AuthoredBacklogFile = Env("NOESTIMATES_AUTHORED_BACKLOG"),
             Rovo = new RovoConnectionOptions
             {
                 Endpoint = Env("ROVO_ENDPOINT") ?? "https://mcp.atlassian.com/v1/mcp",

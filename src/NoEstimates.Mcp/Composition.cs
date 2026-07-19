@@ -5,6 +5,7 @@ using NoEstimates.Core.Export;
 using NoEstimates.Core.Forecasting;
 using NoEstimates.Core.Persistence;
 using NoEstimates.Core.Planning;
+using NoEstimates.Core.Refinement;
 using NoEstimates.Core.Rovo;
 using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Ticketing.Excel;
@@ -65,6 +66,34 @@ public static class Composition
         services.AddSingleton<IExpertFinder>(sp => new ExpertRecommender(
             new GitHistoryExpertFinder(sp.GetRequiredService<IGitLogReader>()),
             new TicketHistoryExpertFinder()));
+
+        // Refinement (authoring front-end): durable sessions, DRAFT-key allocation, and backlog-grounded
+        // suggestions over whichever IPastWorkProvider is registered (backlog export or Rovo).
+        services.AddSingleton<IRefinementStore>(sp =>
+            new FileSystemRefinementStore(options.StateRoot, sp.GetRequiredService<IClock>()));
+        services.AddSingleton<IDraftKeyAllocator>(sp =>
+            new FileSystemDraftKeyAllocator(options.StateRoot, options.DraftKeyPrefix, sp.GetRequiredService<IClock>()));
+        // Finalized authored items are appended here (a separate, owned file — never the source export).
+        services.AddSingleton<IAuthoredBacklogWriter>(sp =>
+            new CsvAuthoredBacklogWriter(options.AuthoredBacklogPath, sp.GetRequiredService<IClock>()));
+        // Suggestions draw on the primary source (export or Rovo) unioned with the authored backlog, so
+        // authored work compounds. The authored provider is tolerant of the file not existing yet.
+        services.AddSingleton<IRefinementSuggester>(sp =>
+        {
+            var authored = new ExcelBacklogPastWorkProvider(
+                new ExcelBacklog(options.AuthoredBacklogPath, new CsvBacklogTableReader()),
+                sp.GetRequiredService<IClock>());
+            var combined = new CompositePastWorkProvider(sp.GetRequiredService<IPastWorkProvider>(), authored);
+            return new BacklogRefinementSuggester(combined);
+        });
+        services.AddSingleton(sp => new RefinementService(
+            sp.GetRequiredService<IRefinementStore>(),
+            sp.GetRequiredService<IRefinementSuggester>(),
+            sp.GetRequiredService<IDraftKeyAllocator>(),
+            sp.GetRequiredService<IIssueTracker>(),
+            sp.GetRequiredService<IWorkflowEngine>(),
+            sp.GetRequiredService<IAuthoredBacklogWriter>(),
+            sp.GetRequiredService<IClock>()));
 
         // Planning + forecasting.
         services.AddSingleton<IPlanningService, PlanningService>();

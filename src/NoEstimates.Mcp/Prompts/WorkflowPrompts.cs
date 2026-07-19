@@ -30,7 +30,9 @@ public static class WorkflowPrompts
         8. noestimates_accept_story — accept each (blocked until criteria verified + questions resolved).
         9. noestimates_forecast — check recent-window throughput (enough data? new team?), run inner + outer
            loop, reconcile into ONE probabilistic forecast, and find the sprint cut-line. See the explainer.
-        10. (estimates mode only) noestimates_estimate_points — 1-3 points per story.
+        10. (estimates mode only) noestimates_estimate_points — 1-3 points per story. If the run was begun
+            WITHOUT estimates, flip it on any time with noestimates_set_estimates_mode(enabled=true) — no
+            restart needed — then run the points step.
         11. noestimates_export — write the plan to md/txt/docx/xlsx.
 
         HUMAN IN THE LOOP — you do not decide alone; hand off to the user at these checkpoints:

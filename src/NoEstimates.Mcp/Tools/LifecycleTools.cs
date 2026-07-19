@@ -24,6 +24,24 @@ public static class LifecycleTools
         return new { resumed = result.Resumed, state = StateView.FromState(result.State) };
     }
 
+    [McpServerTool(Name = "noestimates_set_estimates_mode")]
+    [Description("Turn estimates mode on or off for an existing run, without restarting it. When on, " +
+                 "noestimates_estimate_points can assign 1-3 points per story (never hours); when off, the " +
+                 "plan stays pure #NoEstimates. Phase-preserving and idempotent, so it is safe to toggle " +
+                 "at any point and re-run the points step.")]
+    public static async Task<StateView> SetEstimatesModeAsync(
+        IWorkflowEngine engine,
+        string issueKey,
+        [Description("true to enable 1-3 point estimates, false for pure #NoEstimates.")] bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        var state = await engine.UpdateAsync(
+            IssueKey.Parse(issueKey),
+            s => s with { EstimatesMode = enabled },
+            cancellationToken).ConfigureAwait(false);
+        return StateView.FromState(state);
+    }
+
     [McpServerTool(Name = "noestimates_status")]
     [Description("Return the current planning state for an epic, or null if no run exists.")]
     public static async Task<StateView?> StatusAsync(

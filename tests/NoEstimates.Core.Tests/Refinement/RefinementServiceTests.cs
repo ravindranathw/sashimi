@@ -1,0 +1,236 @@
+using NoEstimates.Core.Domain;
+using NoEstimates.Core.Persistence;
+using NoEstimates.Core.Refinement;
+using NoEstimates.Core.Slicing;
+using NoEstimates.Core.Tests.TestDoubles;
+using NoEstimates.Core.Ticketing;
+using NoEstimates.Core.Workflow;
+
+namespace NoEstimates.Core.Tests.Refinement;
+
+public class RefinementServiceTests : IDisposable
+{
+    private readonly string _root;
+    private readonly MutableClock _clock = new(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private readonly FakeIssueTracker _tracker = new();
+    private readonly FakePastWorkProvider _pastWork = new();
+
+    public RefinementServiceTests() =>
+        _root = Path.Combine(Path.GetTempPath(), "noestimates-tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+
+        GC.SuppressFinalize(this);
+    }
+
+    private IWorkflowEngine NewEngine() =>
+        new WorkflowEngine(new FileSystemWorkStateStore(_root, _clock), _tracker, _clock);
+
+    private string AuthoredPath => Path.Combine(_root, "authored-backlog.csv");
+
+    private RefinementService NewService(IRefinementSuggester? suggester = null, IWorkflowEngine? engine = null) => new(
+        new FileSystemRefinementStore(_root, _clock),
+        suggester ?? new BacklogRefinementSuggester(_pastWork),
+        new FileSystemDraftKeyAllocator(_root, "DRAFT", _clock),
+        _tracker,
+        engine ?? NewEngine(),
+        new CsvAuthoredBacklogWriter(AuthoredPath, _clock),
+        clock: _clock);
+
+    [Fact]
+    public async Task Start_with_a_name_authors_a_new_draft_epic_with_a_draft_key()
+    {
+        var service = NewService();
+
+        var view = await service.StartAsync("Batch job operations", RefinementKind.Epic);
+
+        Assert.False(view.Resumed);
+        Assert.Equal("DRAFT-1", view.Session.Draft.Key.Value);
+        Assert.Equal(RefinementOrigin.New, view.Session.Draft.Origin);
+        Assert.Equal("Batch job operations", view.Session.Draft.Title);
+        Assert.False(view.Readiness.Ready); // just a title so far
+    }
+
+    [Fact]
+    public async Task Start_with_an_existing_key_seeds_the_draft_from_the_ticket()
+    {
+        _tracker.With(new Ticket
+        {
+            Key = IssueKey.Parse("XD-996"),
+            Summary = "Batch functionality",
+            Description = "Existing description",
+            IssueType = "Epic",
+            Labels = ["batch"],
+        });
+        var service = NewService();
+
+        var view = await service.StartAsync("XD-996", RefinementKind.Epic);
+
+        Assert.Equal(RefinementOrigin.Existing, view.Session.Draft.Origin);
+        Assert.Equal("Batch functionality", view.Session.Draft.Title);
+        Assert.Equal("Existing description", view.Session.Draft.Description);
+        Assert.Equal(1, _tracker.FetchCount);
+    }
+
+    [Fact]
+    public async Task Start_on_an_existing_session_resumes_without_refetching()
+    {
+        _tracker.With(FakeIssueTracker.SampleTicket("XD-996"));
+        var service = NewService();
+
+        await service.StartAsync("XD-996", RefinementKind.Epic);
+        var again = await service.StartAsync("XD-996", RefinementKind.Epic);
+
+        Assert.True(again.Resumed);
+        Assert.Equal(1, _tracker.FetchCount); // fetched only the first time
+    }
+
+    [Fact]
+    public async Task Apply_lifts_an_epic_above_the_thin_context_gate()
+    {
+        var service = NewService();
+        var started = await service.StartAsync("Batch job operations", RefinementKind.Epic);
+        Assert.False(started.Readiness.Ready);
+
+        var view = await service.ApplyAsync(started.Session.Draft.Key, new DraftPatch
+        {
+            Goal = "Let operators run, monitor, and control batch jobs from the admin surfaces.",
+            Scope = ["List deployed jobs", "Launch a job with parameters", "Stop a running job"],
+            Labels = ["batch"],
+            AddQa = [new QaEntry { Question = "Which surfaces?", Answer = "REST + shell + UI" }],
+        });
+
+        Assert.True(view.Readiness.Ready);
+        Assert.Empty(view.Readiness.Gaps);
+        Assert.Single(view.Session.Draft.QaLog);
+    }
+
+    [Fact]
+    public async Task Suggest_snapshots_backlog_grounded_ideas()
+    {
+        var pastWork = new FakePastWorkProvider(new FlowSample
+        {
+            Key = IssueKey.Parse("XD-1"),
+            Summary = "\"Stop a running job over REST\"",
+            SimilarityScore = 0.6,
+        });
+        var service = NewService(new BacklogRefinementSuggester(pastWork));
+        var started = await service.StartAsync("Batch jobs", RefinementKind.Epic);
+
+        var view = await service.SuggestAsync(started.Session.Draft.Key, focus: "acceptance criteria");
+
+        Assert.Single(view.Session.LatestSuggestions);
+        Assert.Equal("Stop a running job over REST", view.Session.LatestSuggestions[0].Text);
+    }
+
+    [Fact]
+    public async Task Suggestions_degrade_to_empty_when_the_backlog_source_is_unavailable()
+    {
+        var service = NewService(new ThrowingSuggester());
+
+        var view = await service.StartAsync("Batch jobs", RefinementKind.Epic);
+
+        Assert.Empty(view.Session.LatestSuggestions); // start still succeeds
+    }
+
+    [Fact]
+    public async Task Finalize_blocks_an_epic_that_has_not_cleared_the_thin_context_gate()
+    {
+        var service = NewService();
+        var started = await service.StartAsync("Batch jobs", RefinementKind.Epic);
+
+        await Assert.ThrowsAsync<RefinementNotReadyException>(
+            () => service.FinalizeAsync(started.Session.Draft.Key));
+    }
+
+    [Fact]
+    public async Task Finalize_epic_hands_an_enriched_ticket_to_the_pipeline_at_issue_fetched()
+    {
+        var engine = NewEngine();
+        var service = NewService(engine: engine);
+        var started = await service.StartAsync("Batch job operations", RefinementKind.Epic);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            Goal = "Let operators run, monitor, and control batch jobs from the admin surfaces.",
+            Scope = ["List deployed jobs", "Launch a job with parameters", "Stop a running job"],
+            Labels = ["batch"],
+        });
+
+        var result = await service.FinalizeAsync(key);
+
+        Assert.True(result.HandedToPipeline);
+        Assert.Equal(RefinementKind.Epic, result.Kind);
+
+        // The pipeline now has a run for the same key, seeded at IssueFetched with the enriched ticket.
+        var state = await engine.StatusAsync(key);
+        Assert.NotNull(state);
+        Assert.Equal(Phase.IssueFetched, state!.Phase);
+        Assert.Equal(ContextQuality.Adequate, state.ContextQuality);
+        Assert.Contains("Goal:", state.Ticket!.Description);
+
+        // The session is marked Ready.
+        var session = await service.StatusAsync(key);
+        Assert.Equal(RefinementStatus.Ready, session!.Session.Draft.Status);
+
+        // The finalized epic is appended to the local authored backlog (a separate, owned file).
+        Assert.True(File.Exists(AuthoredPath));
+        var csv = await File.ReadAllTextAsync(AuthoredPath);
+        Assert.Contains(key.Value, csv);
+        Assert.Contains("Epic", csv);
+    }
+
+    [Fact]
+    public async Task Finalize_story_completes_without_touching_the_pipeline()
+    {
+        var engine = NewEngine();
+        var service = NewService(engine: engine);
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered", "The CSV includes all visible columns"],
+        });
+
+        var result = await service.FinalizeAsync(key);
+
+        Assert.False(result.HandedToPipeline);
+        Assert.Equal(RefinementKind.Story, result.Kind);
+        Assert.NotNull(result.Story);
+        Assert.Equal(2, result.Story!.AcceptanceCriteria.Count);
+        Assert.StartsWith("As a finance analyst", result.Narrative);
+
+        // No pipeline run was created for a single story.
+        Assert.Null(await engine.StatusAsync(key));
+
+        // A finalized story document was emitted.
+        var doc = Path.Combine(_root, "refine", key.Value, "story.md");
+        Assert.True(File.Exists(doc));
+        Assert.Contains("Acceptance criteria", await File.ReadAllTextAsync(doc));
+    }
+
+    [Fact]
+    public async Task Status_is_null_before_start_and_present_after()
+    {
+        var service = NewService();
+        Assert.Null(await service.StatusAsync(IssueKey.Parse("DRAFT-1")));
+
+        var started = await service.StartAsync("Batch jobs", RefinementKind.Epic);
+        Assert.NotNull(await service.StatusAsync(started.Session.Draft.Key));
+    }
+
+    private sealed class ThrowingSuggester : IRefinementSuggester
+    {
+        public Task<IReadOnlyList<RefinementSuggestion>> SuggestAsync(
+            RefinementDraft draft, string? focus = null, int maxResults = 8, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No token configured.");
+    }
+}

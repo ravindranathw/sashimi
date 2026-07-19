@@ -6,6 +6,39 @@ It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub
 
 > **No hours, ever.** Forecasts are probability ranges (P50/P85/P95). An opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates — still never hours.
 
+## Authoring & refinement (the `refine` tool)
+
+The pipeline below slices an epic that **already has enough scope**. Getting there — turning a bare
+*"refine epic X"* into a well-scoped epic — is the job of the conversational **`refine`** tool, the
+authoring front-stage. It exists to clear the very [thin-context gate](#human-intervention) the slicer
+enforces (*"won't slice a bare title — get scope first"*): the host agent interviews the user, and
+`refine` records the answers, grounds them in the existing backlog, and judges when there is enough to
+slice.
+
+**Entry points** (the host maps your phrasing to one `refine` call):
+
+| You say | kind | source | ends at |
+| --- | --- | --- | --- |
+| `refine epic <name>` | epic | brand-new → `DRAFT-1` key | the slicing + forecast pipeline |
+| `refine epic <JIRA-KEY>` | epic | fetched via Rovo / backlog | the slicing + forecast pipeline |
+| `refine story <name \| JIRA-KEY>` | story | new or fetched | a finalized user story (**no** forecast) |
+
+**One action-dispatched tool**, `refine(action, …)`:
+- `start` — begin (or resume) a session from a name or key; returns the draft, initial backlog
+  suggestions, gaps, and readiness.
+- `suggest` — **backlog-grounded ideas**: what *similar resolved work* actually needed, offered as
+  scope/criteria to accept, edit, or reject (answer-then-suggest, so scope stays grounded in reality).
+- `apply` — record the user's interview answers into the draft and re-judge readiness.
+- `finalize` — an **epic** (once it clears the thin-context gate) is materialized into an enriched
+  ticket and handed to the pipeline at `IssueFetched` — the host then continues with the normal
+  `noestimates_*` tools. A **story** is completed as a well-formed INVEST story; there is no forecast for
+  a single story.
+
+Start the flow with the `refine_guide` prompt. Sessions are durable under `<StateRoot>/refine/` and
+resumable with `refine(action:'status', key)`. Finalized items are appended to a **local, owned**
+`authored-backlog.csv` (never the source export), which is then folded into future suggestions so
+authored work compounds.
+
 ## How it works
 
 The host agent's LLM does the reasoning (and any codebase search); `no-estimates` provides MCP **tools**, **prompts**, and **resumable on-disk state**. A planning run moves through these phases (each tool returns the current phase and the next action so the agent self-drives):
@@ -131,6 +164,8 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | `NOESTIMATES_STATE_ROOT` | `./.noestimates` | Where resumable state is written. |
 | `NOESTIMATES_TICKET_SOURCE` | `rovo` | `rovo` (live) or `excel` (downloaded backlog). Inferred as `excel` if `NOESTIMATES_BACKLOG_FILE` is set. |
 | `NOESTIMATES_BACKLOG_FILE` | — | Path to a Jira backlog export used in `excel` mode. `.csv` is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML. No Atlassian token needed. |
+| `NOESTIMATES_DRAFT_PREFIX` | `DRAFT` | Key prefix for brand-new items authored via the `refine` tool (e.g. `DRAFT-1`). |
+| `NOESTIMATES_AUTHORED_BACKLOG` | `<StateRoot>/authored-backlog.csv` | Where finalized authored items are appended. A separate, owned file — the source export is only ever read. |
 | `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. |
 | `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
 | `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
@@ -188,7 +223,10 @@ To drive the server from a downloaded backlog instead of Rovo, drop the Atlassia
 
 > **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/NoEstimates.Mcp/bin/Release/net8.0/NoEstimates.Mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
 
-Start the workflow with the `noestimates_workflow_guide` prompt, then call `noestimates_begin`.
+To **author** an epic/story from scratch (or refine a bare one), start with the `refine_guide` prompt and
+call `refine`. To plan an epic that already has scope, start with the `noestimates_workflow_guide` prompt
+and call `noestimates_begin`. A refined epic flows straight from `refine(action:'finalize')` into that same
+pipeline.
 
 ### CLI
 
@@ -220,18 +258,21 @@ discovery. Repeated columns and the common Jira date formats are handled automat
   phase.json  {phase, nextAction, updatedAt} for fast resume/list
   .lock       advisory lock (reclaimed if stale)
   exports/    generated documents
-<StateRoot>/index.json   rebuildable epic list
+<StateRoot>/index.json              rebuildable epic list
+<StateRoot>/refine/DRAFT-1/         refinement sessions (session.json + session.md, story.md when finalized)
+<StateRoot>/authored-backlog.csv    finalized authored items (owned; source export is never written)
 ```
 
 All writes are atomic (temp file + move) and idempotent, so a crash never corrupts state and any step can be resumed.
 
 ## MCP tool surface
 
+Authoring: `refine` (action-dispatched: `start` / `suggest` / `apply` / `finalize` / `status`).
 Lifecycle: `noestimates_begin`, `noestimates_status`, `noestimates_resume`, `noestimates_list`.
 Planning: `noestimates_assess_complexity`, `noestimates_find_similar_work`, `noestimates_record_repos`, `noestimates_propose_stories`, `noestimates_set_acceptance_criteria`, `noestimates_verify_criterion`, `noestimates_refine_story`, `noestimates_record_open_question`, `noestimates_recommend_answer`, `noestimates_accept_story`.
 Forecast: `noestimates_forecast`, `noestimates_estimate_points`, `noestimates_forecast_explain`.
 Export: `noestimates_export`.
-Prompts: `noestimates_workflow_guide`, `noestimates_slicing_rubric`, `noestimates_three_amigos`, `noestimates_answer_then_ask`, `noestimates_forecast_explainer`.
+Prompts: `refine_guide`, `noestimates_workflow_guide`, `noestimates_slicing_rubric`, `noestimates_three_amigos`, `noestimates_answer_then_ask`, `noestimates_forecast_explainer`.
 
 ## Live Rovo integration tests (opt-in)
 

@@ -1,0 +1,100 @@
+using NoEstimates.Core.Slicing;
+
+namespace NoEstimates.Core.Refinement;
+
+/// <summary>The verdict on whether a draft has enough context to finalize.</summary>
+public sealed record ReadinessVerdict
+{
+    /// <summary>True when the draft can be finalized (epic → pipeline, story → done).</summary>
+    public required bool Ready { get; init; }
+
+    /// <summary>For epics: the slicing-context grade of the composed ticket. Unknown for stories.</summary>
+    public ContextQuality ContextQuality { get; init; }
+
+    /// <summary>What is still missing, in the user's terms — the next things to ask about.</summary>
+    public IReadOnlyList<string> Gaps { get; init; } = [];
+
+    /// <summary>A one-line human-readable summary of the verdict.</summary>
+    public string Summary { get; init; } = "";
+}
+
+/// <summary>
+/// Decides when refinement has gathered "enough data". For an <b>epic</b> this reuses the exact same
+/// <see cref="TicketContextHeuristics"/> gate the slicer enforces — refinement is finished precisely
+/// when the composed epic would no longer be flagged <see cref="ContextQuality.Poor"/>, so the hand-off
+/// clears the gate by construction. For a <b>story</b> it applies a small INVEST checklist.
+/// Deterministic and side-effect free.
+/// </summary>
+public static class RefinementReadiness
+{
+    public static ReadinessVerdict Evaluate(RefinementDraft draft, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        return draft.Kind == RefinementKind.Epic
+            ? EvaluateEpic(draft, now)
+            : EvaluateStory(draft);
+    }
+
+    private static ReadinessVerdict EvaluateEpic(RefinementDraft draft, DateTimeOffset now)
+    {
+        var gaps = new List<string>();
+        if (string.IsNullOrWhiteSpace(draft.Title))
+        {
+            gaps.Add("The epic has no title yet.");
+        }
+
+        if (string.IsNullOrWhiteSpace(draft.Goal))
+        {
+            gaps.Add("No goal stated — what outcome should this epic achieve?");
+        }
+
+        var ticket = RefinementMaterializer.ToEpicTicket(draft, now);
+        var (quality, contextGaps) = TicketContextHeuristics.Evaluate(ticket);
+        gaps.AddRange(contextGaps);
+
+        var ready = quality == ContextQuality.Adequate && gaps.Count == 0;
+        var summary = ready
+            ? "Ready: the epic has enough scope to slice — finalize to hand it to the pipeline."
+            : "Not ready: gather more scope before slicing (see gaps).";
+
+        return new ReadinessVerdict { Ready = ready, ContextQuality = quality, Gaps = gaps, Summary = summary };
+    }
+
+    private static ReadinessVerdict EvaluateStory(RefinementDraft draft)
+    {
+        var gaps = new List<string>();
+        if (string.IsNullOrWhiteSpace(draft.AsA))
+        {
+            gaps.Add("No role — who is this for (\"As a …\")?");
+        }
+
+        if (string.IsNullOrWhiteSpace(draft.IWant) && string.IsNullOrWhiteSpace(draft.Title))
+        {
+            gaps.Add("No capability — what do they want to do (\"I want …\")?");
+        }
+
+        if (string.IsNullOrWhiteSpace(draft.SoThat))
+        {
+            gaps.Add("No benefit — why does it matter (\"so that …\")?");
+        }
+
+        if (draft.AcceptanceCriteria.Count(c => !string.IsNullOrWhiteSpace(c)) == 0)
+        {
+            gaps.Add("No acceptance criteria — add at least one testable criterion.");
+        }
+
+        var ready = gaps.Count == 0;
+        var summary = ready
+            ? "Ready: a well-formed story with testable criteria — finalize to complete it."
+            : "Not ready: complete the story shape (role / capability / benefit / criteria).";
+
+        return new ReadinessVerdict
+        {
+            Ready = ready,
+            ContextQuality = ContextQuality.Unknown,
+            Gaps = gaps,
+            Summary = summary,
+        };
+    }
+}

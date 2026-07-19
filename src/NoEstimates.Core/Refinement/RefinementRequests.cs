@@ -1,0 +1,61 @@
+namespace NoEstimates.Core.Refinement;
+
+/// <summary>
+/// An incremental change to a draft, recording what the user answered in the interview. Every field is
+/// optional: a non-null scalar overwrites, a non-null list replaces, and <see cref="AddQa"/> is appended
+/// to the transcript. Applied idempotently by the service under the session lock.
+/// </summary>
+public sealed record DraftPatch
+{
+    public string? Title { get; init; }
+
+    public string? Description { get; init; }
+
+    public IReadOnlyList<string>? Labels { get; init; }
+
+    public IReadOnlyList<string>? Components { get; init; }
+
+    // Epic
+    public string? Goal { get; init; }
+
+    public IReadOnlyList<string>? Scope { get; init; }
+
+    public IReadOnlyList<string>? NonGoals { get; init; }
+
+    public IReadOnlyList<string>? Constraints { get; init; }
+
+    // Story
+    public string? AsA { get; init; }
+
+    public string? IWant { get; init; }
+
+    public string? SoThat { get; init; }
+
+    public IReadOnlyList<string>? AcceptanceCriteria { get; init; }
+
+    /// <summary>Interview questions/answers to append to the transcript.</summary>
+    public IReadOnlyList<QaEntry>? AddQa { get; init; }
+
+    /// <summary>Returns a new draft with this patch applied.</summary>
+    public RefinementDraft ApplyTo(RefinementDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        return draft with
+        {
+            Title = Title ?? draft.Title,
+            Description = Description ?? draft.Description,
+            Labels = Labels ?? draft.Labels,
+            Components = Components ?? draft.Components,
+            Goal = Goal ?? draft.Goal,
+            Scope = Scope ?? draft.Scope,
+            NonGoals = NonGoals ?? draft.NonGoals,
+            Constraints = Constraints ?? draft.Constraints,
+            AsA = AsA ?? draft.AsA,
+            IWant = IWant ?? draft.IWant,
+            SoThat = SoThat ?? draft.SoThat,
+            AcceptanceCriteria = AcceptanceCriteria ?? draft.AcceptanceCriteria,
+            QaLog = AddQa is { Count: > 0 } ? [.. draft.QaLog, .. AddQa] : draft.QaLog,
+        };
+    }
+}

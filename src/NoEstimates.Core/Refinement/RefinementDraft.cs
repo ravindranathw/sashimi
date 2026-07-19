@@ -1,0 +1,96 @@
+using NoEstimates.Core.Domain;
+
+namespace NoEstimates.Core.Refinement;
+
+/// <summary>Whether a refinement session is authoring an epic (feeds the slicing pipeline) or a
+/// single user story (ends at a well-formed, INVEST-shaped story).</summary>
+public enum RefinementKind
+{
+    Epic = 0,
+    Story = 1,
+}
+
+/// <summary>Where the item being refined came from.</summary>
+public enum RefinementOrigin
+{
+    /// <summary>Authored from scratch (a bare name); gets a locally-allocated DRAFT key.</summary>
+    New = 0,
+
+    /// <summary>Fetched from a tracker/backlog by its real key, then enriched.</summary>
+    Existing = 1,
+}
+
+/// <summary>Lifecycle of a refinement session.</summary>
+public enum RefinementStatus
+{
+    /// <summary>Still gathering context through the host-driven interview.</summary>
+    Drafting = 0,
+
+    /// <summary>Enough context captured — an epic has been handed to the pipeline, or a story finalized.</summary>
+    Ready = 1,
+}
+
+/// <summary>One question the host asked the user and the answer captured, so the interview is resumable.</summary>
+public sealed record QaEntry
+{
+    public required string Question { get; init; }
+
+    public string? Answer { get; init; }
+}
+
+/// <summary>
+/// The working document a refinement session builds up through conversation. Common fields apply to
+/// both kinds; the epic- and story-specific blocks are populated per <see cref="Kind"/>. Purely data —
+/// materialization into a <see cref="Ticket"/> / <see cref="Domain.Story"/> lives in
+/// <see cref="RefinementMaterializer"/>, and readiness in <see cref="RefinementReadiness"/>.
+/// </summary>
+public sealed record RefinementDraft
+{
+    public required RefinementKind Kind { get; init; }
+
+    public RefinementOrigin Origin { get; init; } = RefinementOrigin.New;
+
+    public required IssueKey Key { get; init; }
+
+    /// <summary>The working title / summary.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>Free-text description the user supplied directly (merged into the composed description).</summary>
+    public string? Description { get; init; }
+
+    public IReadOnlyList<string> Labels { get; init; } = [];
+
+    public IReadOnlyList<string> Components { get; init; } = [];
+
+    /// <summary>The interview transcript, so a session can be resumed mid-conversation.</summary>
+    public IReadOnlyList<QaEntry> QaLog { get; init; } = [];
+
+    public RefinementStatus Status { get; init; } = RefinementStatus.Drafting;
+
+    // --- Epic-specific ------------------------------------------------------------------------
+
+    /// <summary>The outcome the epic exists to achieve ("so that…" at epic scale).</summary>
+    public string? Goal { get; init; }
+
+    /// <summary>Capabilities that are in scope.</summary>
+    public IReadOnlyList<string> Scope { get; init; } = [];
+
+    /// <summary>Explicitly out of scope — bounds the slicer.</summary>
+    public IReadOnlyList<string> NonGoals { get; init; } = [];
+
+    /// <summary>Known constraints (tech, compliance, sequencing).</summary>
+    public IReadOnlyList<string> Constraints { get; init; } = [];
+
+    // --- Story-specific -----------------------------------------------------------------------
+
+    /// <summary>The role in "As a &lt;role&gt;".</summary>
+    public string? AsA { get; init; }
+
+    /// <summary>The capability in "I want &lt;capability&gt;".</summary>
+    public string? IWant { get; init; }
+
+    /// <summary>The benefit in "so that &lt;benefit&gt;".</summary>
+    public string? SoThat { get; init; }
+
+    public IReadOnlyList<string> AcceptanceCriteria { get; init; } = [];
+}

@@ -19,6 +19,16 @@ public interface IWorkflowEngine
         bool estimatesMode = false,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Seeds a planning run from an already-materialized ticket instead of fetching one from the tracker —
+    /// used to hand a refinement-authored epic (which may have no tracker entry, e.g. a DRAFT key) into the
+    /// pipeline at <see cref="Phase.IssueFetched"/>. Resumes unchanged if a run already exists for the key.
+    /// </summary>
+    Task<BeginResult> BeginFromTicketAsync(
+        Ticket ticket,
+        bool estimatesMode = false,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Returns current state, or null if no run exists.</summary>
     Task<EpicState?> StatusAsync(IssueKey key, CancellationToken cancellationToken = default);
 

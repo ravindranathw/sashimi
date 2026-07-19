@@ -62,6 +62,48 @@ public sealed class WorkflowEngine : IWorkflowEngine
         return new BeginResult(state, Resumed: false);
     }
 
+    public async Task<BeginResult> BeginFromTicketAsync(
+        Ticket ticket,
+        bool estimatesMode = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+        var key = ticket.Key;
+
+        var existing = await _store.LoadAsync(key, cancellationToken).ConfigureAwait(false);
+        if (existing is not null)
+        {
+            return new BeginResult(existing, Resumed: true);
+        }
+
+        await using var _ = await _store.AcquireLockAsync(key, cancellationToken).ConfigureAwait(false);
+
+        // Re-check under the lock in case a concurrent begin won the race.
+        existing = await _store.LoadAsync(key, cancellationToken).ConfigureAwait(false);
+        if (existing is not null)
+        {
+            return new BeginResult(existing, Resumed: true);
+        }
+
+        var (contextQuality, contextGaps) = TicketContextHeuristics.Evaluate(ticket);
+        var now = _clock.UtcNow;
+        var state = new EpicState
+        {
+            EpicKey = key,
+            Phase = Phase.IssueFetched,
+            EstimatesMode = estimatesMode,
+            Ticket = ticket,
+            ContextQuality = contextQuality,
+            ContextGaps = contextGaps,
+            CreatedAt = now,
+            UpdatedAt = now,
+            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched, contextQuality, openQuestionCount: 0),
+        };
+
+        await _store.SaveAsync(state, cancellationToken).ConfigureAwait(false);
+        return new BeginResult(state, Resumed: false);
+    }
+
     public Task<EpicState?> StatusAsync(IssueKey key, CancellationToken cancellationToken = default) =>
         _store.LoadAsync(key, cancellationToken);
 

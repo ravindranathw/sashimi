@@ -53,6 +53,13 @@ public sealed record Story
 
     public IReadOnlyList<AcceptanceCriterion> AcceptanceCriteria { get; init; } = [];
 
+    /// <summary>Repositories relevant to this story, so a downstream coding agent knows where to look.</summary>
+    public IReadOnlyList<Repo> Repos { get; init; } = [];
+
+    /// <summary>Questions raised during refinement that are still unresolved — surfaced so a
+    /// downstream coding agent asks the human rather than guesses.</summary>
+    public IReadOnlyList<string> OpenQuestions { get; init; } = [];
+
     public bool Accepted { get; init; }
 
     /// <summary>1–3 points, assigned only in estimates mode. Never hours.</summary>

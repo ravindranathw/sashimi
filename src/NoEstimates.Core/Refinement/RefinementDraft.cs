@@ -65,6 +65,15 @@ public sealed record RefinementDraft
     /// <summary>The interview transcript, so a session can be resumed mid-conversation.</summary>
     public IReadOnlyList<QaEntry> QaLog { get; init; } = [];
 
+    /// <summary>Repositories relevant to this item, so the host can search them and a downstream
+    /// coding agent knows where to look. Recorded after asking the human — never guessed.</summary>
+    public IReadOnlyList<Repo> Repos { get; init; } = [];
+
+    /// <summary>Questions raised during the interview that are still unresolved — the human didn't
+    /// know, or nothing relevant was found in the repo(s). Rides along into the finalized artifact so
+    /// a downstream coding agent knows what to ask about instead of guessing.</summary>
+    public IReadOnlyList<string> OpenQuestions { get; init; } = [];
+
     public RefinementStatus Status { get; init; } = RefinementStatus.Drafting;
 
     // --- Epic-specific ------------------------------------------------------------------------

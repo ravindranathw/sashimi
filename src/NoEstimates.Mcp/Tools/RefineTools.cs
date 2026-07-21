@@ -18,8 +18,10 @@ public static class RefineTools
     [Description("Conversationally author/refine an epic or story, grounded in the existing backlog. " +
                 "action: 'start' (target = a new name OR an existing issue key; kind = epic|story), " +
                 "'suggest' (backlog ideas for key; optional focus), 'apply' (record interview answers into " +
-                "key via the field params), 'finalize' (epic → hand to the noestimates_* slicing pipeline; " +
-                "story → complete it), or 'status'. Read the refine_guide prompt first.")]
+                "key via the field params — including 'repos', which you should ASK the human for rather " +
+                "than assume, and 'openQuestions' for anything still unresolved), 'finalize' (epic → hand " +
+                "to the noestimates_* slicing pipeline; story → complete it), or 'status'. Read the " +
+                "refine_guide prompt first.")]
     public static async Task<object> RefineAsync(
         RefinementService refinement,
         [Description("start | suggest | apply | finalize | status.")] string action,
@@ -39,6 +41,12 @@ public static class RefineTools
         [Description("apply (epic): known constraints.")] string[]? constraints = null,
         [Description("apply: labels.")] string[]? labels = null,
         [Description("apply: components.")] string[]? components = null,
+        [Description("apply: repositories relevant to this item — ASK the human for path(s); never guess. " +
+                     "Replaces the existing list.")] RepoArg[]? repos = null,
+        [Description("apply: questions still unresolved after asking the human/searching the repo(s) — pass " +
+                     "the full remaining list (drop ones now answered). Rides into the finalized artifact " +
+                     "for a downstream coding agent. Replaces the existing list.")]
+        string[]? openQuestions = null,
         [Description("apply (story): the role — 'As a <role>'.")] string? asA = null,
         [Description("apply (story): the capability — 'I want <capability>'.")] string? iWant = null,
         [Description("apply (story): the benefit — 'so that <benefit>'.")] string? soThat = null,
@@ -74,6 +82,8 @@ public static class RefineTools
                     Constraints = constraints,
                     Labels = labels,
                     Components = components,
+                    Repos = repos?.Select(r => new Repo { Name = r.Name, Path = r.Path, Url = r.Url, Notes = r.Notes }).ToList(),
+                    OpenQuestions = openQuestions,
                     AsA = asA,
                     IWant = iWant,
                     SoThat = soThat,
@@ -113,6 +123,7 @@ public static class RefineTools
             ready = v.Readiness.Ready,
             contextQuality = v.Readiness.ContextQuality.ToString(),
             gaps = v.Readiness.Gaps,
+            warnings = v.Readiness.Warnings,
             readinessSummary = v.Readiness.Summary,
             draft = d,
             suggestions = v.Session.LatestSuggestions,
@@ -139,10 +150,14 @@ public static class RefineTools
                    "Use refine(action:'suggest', ...) for backlog-grounded ideas." + gaps;
         }
 
+        var warn = v.Readiness.Warnings.Count > 0
+            ? " Before finalizing, consider: " + string.Join(" ", v.Readiness.Warnings)
+            : "";
+
         return v.Session.Draft.Kind == RefinementKind.Epic
             ? "Ready. Call refine(action:'finalize', key) to hand this epic to the slicing pipeline, then " +
-              "continue with noestimates_assess_complexity."
-            : "Ready. Call refine(action:'finalize', key) to complete this story.";
+              "continue with noestimates_assess_complexity." + warn
+            : "Ready. Call refine(action:'finalize', key) to complete this story." + warn;
     }
 
     private static RefinementKind ParseKind(string? kind) => kind?.Trim().ToLowerInvariant() switch

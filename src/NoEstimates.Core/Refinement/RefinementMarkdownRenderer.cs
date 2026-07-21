@@ -41,6 +41,8 @@ public static class RefinementMarkdownRenderer
             sb.AppendLine();
         }
 
+        RenderList(sb, "Open questions", d.OpenQuestions);
+
         if (session.LatestSuggestions.Count > 0)
         {
             sb.AppendLine("## Backlog suggestions");
@@ -76,12 +78,14 @@ public static class RefinementMarkdownRenderer
         RenderList(sb, "In scope", d.Scope);
         RenderList(sb, "Out of scope", d.NonGoals);
         RenderList(sb, "Constraints", d.Constraints);
+        RenderList(sb, "Repositories", d.Repos.Select(RefinementMaterializer.FormatRepo).ToList());
     }
 
     private static void RenderStory(StringBuilder sb, RefinementDraft d)
     {
         sb.Append("> ").AppendLine(RefinementMaterializer.ComposeStoryNarrative(d)).AppendLine();
         RenderList(sb, "Acceptance criteria", d.AcceptanceCriteria);
+        RenderList(sb, "Repositories", d.Repos.Select(RefinementMaterializer.FormatRepo).ToList());
     }
 
     private static void RenderList(StringBuilder sb, string heading, IReadOnlyList<string> items)

@@ -14,6 +14,9 @@ public sealed record ReadinessVerdict
     /// <summary>What is still missing, in the user's terms — the next things to ask about.</summary>
     public IReadOnlyList<string> Gaps { get; init; } = [];
 
+    /// <summary>Non-blocking nudges — surfaced so the host keeps asking, but never gate <see cref="Ready"/>.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
     /// <summary>A one-line human-readable summary of the verdict.</summary>
     public string Summary { get; init; } = "";
 }
@@ -58,7 +61,14 @@ public static class RefinementReadiness
             ? "Ready: the epic has enough scope to slice — finalize to hand it to the pipeline."
             : "Not ready: gather more scope before slicing (see gaps).";
 
-        return new ReadinessVerdict { Ready = ready, ContextQuality = quality, Gaps = gaps, Summary = summary };
+        return new ReadinessVerdict
+        {
+            Ready = ready,
+            ContextQuality = quality,
+            Gaps = gaps,
+            Warnings = CommonWarnings(draft),
+            Summary = summary,
+        };
     }
 
     private static ReadinessVerdict EvaluateStory(RefinementDraft draft)
@@ -94,7 +104,25 @@ public static class RefinementReadiness
             Ready = ready,
             ContextQuality = ContextQuality.Unknown,
             Gaps = gaps,
+            Warnings = CommonWarnings(draft),
             Summary = summary,
         };
+    }
+
+    /// <summary>Non-blocking nudges shared by epics and stories — never gate <see cref="ReadinessVerdict.Ready"/>.</summary>
+    private static List<string> CommonWarnings(RefinementDraft draft)
+    {
+        var warnings = new List<string>();
+        if (draft.Repos.Count == 0)
+        {
+            warnings.Add("No repository recorded yet — ask the human which repo(s) this touches so a coding agent knows where to look.");
+        }
+
+        if (draft.OpenQuestions.Count > 0)
+        {
+            warnings.Add($"{draft.OpenQuestions.Count} open question(s) still unresolved — try to resolve them, or they'll ride along for the coding agent to ask about.");
+        }
+
+        return warnings;
     }
 }

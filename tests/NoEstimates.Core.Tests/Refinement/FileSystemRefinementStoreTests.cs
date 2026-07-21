@@ -44,6 +44,8 @@ public class FileSystemRefinementStoreTests : IDisposable
                 Title = "Batch jobs",
                 Goal = "Operate batch jobs",
                 Scope = ["List jobs", "Stop a job"],
+                Repos = [new Repo { Name = "batch-svc", Path = "D:/repos/batch-svc" }],
+                OpenQuestions = ["Which queue backs the scheduler?"],
             },
         };
 
@@ -53,6 +55,9 @@ public class FileSystemRefinementStoreTests : IDisposable
         Assert.NotNull(loaded);
         Assert.Equal("Batch jobs", loaded!.Draft.Title);
         Assert.Equal(["List jobs", "Stop a job"], loaded.Draft.Scope);
+        Assert.Single(loaded.Draft.Repos);
+        Assert.Equal("batch-svc", loaded.Draft.Repos[0].Name);
+        Assert.Equal(["Which queue backs the scheduler?"], loaded.Draft.OpenQuestions);
     }
 
     [Fact]

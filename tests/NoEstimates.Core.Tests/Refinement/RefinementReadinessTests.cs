@@ -82,4 +82,86 @@ public class RefinementReadinessTests
         Assert.True(verdict.Ready);
         Assert.Empty(verdict.Gaps);
     }
+
+    [Fact]
+    public void Story_ready_but_no_repos_still_warns_without_blocking()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Key = IssueKey.Parse("DRAFT-2"),
+            Title = "Export monthly report",
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered on the report page"],
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.True(verdict.Ready);
+        Assert.Contains(verdict.Warnings, w => w.Contains("repository", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Story_ready_with_open_questions_warns_but_does_not_block()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Key = IssueKey.Parse("DRAFT-2"),
+            Title = "Export monthly report",
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered on the report page"],
+            Repos = [new Repo { Name = "reporting-service" }],
+            OpenQuestions = ["Which auth scheme does the export endpoint use?"],
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.True(verdict.Ready);
+        Assert.Contains(verdict.Warnings, w => w.Contains("1 open question", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Story_ready_with_repos_and_no_open_questions_has_no_warnings()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Key = IssueKey.Parse("DRAFT-2"),
+            Title = "Export monthly report",
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered on the report page"],
+            Repos = [new Repo { Name = "reporting-service" }],
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.True(verdict.Ready);
+        Assert.Empty(verdict.Warnings);
+    }
+
+    [Fact]
+    public void Epic_with_no_repos_warns_without_blocking()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Epic,
+            Key = IssueKey.Parse("DRAFT-1"),
+            Title = "Batch job operations",
+            Goal = "Let operators run, monitor, and control batch jobs from the admin surfaces.",
+            Scope = ["List deployed jobs with status", "Launch a job with parameters", "Stop a running job"],
+            Labels = ["batch"],
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.True(verdict.Ready);
+        Assert.Contains(verdict.Warnings, w => w.Contains("repository", StringComparison.OrdinalIgnoreCase));
+    }
 }

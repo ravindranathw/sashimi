@@ -34,18 +34,9 @@ public static class RefinementMaterializer
         AppendBullets(sb, "In scope", draft.Scope);
         AppendBullets(sb, "Out of scope", draft.NonGoals);
         AppendBullets(sb, "Constraints", draft.Constraints);
-
-        var answered = draft.QaLog.Where(q => !string.IsNullOrWhiteSpace(q.Answer)).ToList();
-        if (answered.Count > 0)
-        {
-            sb.AppendLine("Clarifications:");
-            foreach (var qa in answered)
-            {
-                sb.Append("- ").Append(qa.Question.Trim()).Append(" — ").AppendLine(qa.Answer!.Trim());
-            }
-
-            sb.AppendLine();
-        }
+        AppendBullets(sb, "Repositories", draft.Repos.Select(FormatRepo).ToList());
+        AppendQaLog(sb, draft.QaLog);
+        AppendBullets(sb, "Open questions (unresolved — ask the human)", draft.OpenQuestions);
 
         return sb.ToString().TrimEnd();
     }
@@ -85,6 +76,8 @@ public static class RefinementMaterializer
             Intent = string.IsNullOrWhiteSpace(draft.SoThat) ? null : $"so that {draft.SoThat!.Trim()}",
             GroundedIn = StoryGrounding.TicketDescription,
             AcceptanceCriteria = acs,
+            Repos = draft.Repos,
+            OpenQuestions = draft.OpenQuestions,
         };
     }
 
@@ -108,6 +101,11 @@ public static class RefinementMaterializer
         sb.Append("# ").AppendLine(string.IsNullOrWhiteSpace(draft.Title) ? draft.Key.Value : draft.Title);
         sb.AppendLine().Append("> ").AppendLine(ComposeStoryNarrative(draft)).AppendLine();
 
+        if (!string.IsNullOrWhiteSpace(draft.Description))
+        {
+            sb.AppendLine(draft.Description.Trim()).AppendLine();
+        }
+
         var acs = draft.AcceptanceCriteria.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
         if (acs.Count > 0)
         {
@@ -116,9 +114,54 @@ public static class RefinementMaterializer
             {
                 sb.Append("- [ ] ").AppendLine(ac.Trim());
             }
+
+            sb.AppendLine();
         }
 
+        AppendBullets(sb, "Repositories", draft.Repos.Select(FormatRepo).ToList());
+        AppendQaLog(sb, draft.QaLog);
+        AppendBullets(sb, "Open questions (unresolved — ask the human)", draft.OpenQuestions);
+
         return sb.ToString().TrimEnd() + "\n";
+    }
+
+    private static void AppendQaLog(StringBuilder sb, IReadOnlyList<QaEntry> qaLog)
+    {
+        var answered = qaLog.Where(q => !string.IsNullOrWhiteSpace(q.Answer)).ToList();
+        if (answered.Count == 0)
+        {
+            return;
+        }
+
+        sb.AppendLine("Clarifications:");
+        foreach (var qa in answered)
+        {
+            sb.Append("- ").Append(qa.Question.Trim()).Append(" — ").AppendLine(qa.Answer!.Trim());
+        }
+
+        sb.AppendLine();
+    }
+
+    /// <summary>Formats a repo for inclusion in a composed description/document.</summary>
+    public static string FormatRepo(Repo repo)
+    {
+        var extra = new List<string>();
+        if (!string.IsNullOrWhiteSpace(repo.Path))
+        {
+            extra.Add($"path: {repo.Path.Trim()}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(repo.Url))
+        {
+            extra.Add($"url: {repo.Url.Trim()}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(repo.Notes))
+        {
+            extra.Add(repo.Notes.Trim());
+        }
+
+        return extra.Count > 0 ? $"{repo.Name} ({string.Join("; ", extra)})" : repo.Name;
     }
 
     private static void AppendBullets(StringBuilder sb, string heading, IReadOnlyList<string> items)

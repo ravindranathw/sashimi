@@ -21,8 +21,8 @@ public static class WorkflowPrompts
         3. noestimates_find_similar_work — pull resolved similar tickets (cycle time + experts).
         4. noestimates_record_repos — ASK the user which repository/repositories this epic touches before
            recording them; do NOT guess. Skip asking ONLY if the user has already said to reuse the same
-           repo(s) for every epic — then reuse those without re-asking. Repos enable codebase answers +
-           git-history experts.
+           repo(s) for every epic, or if this epic already went through refine(action:'apply', repos:[...])
+           — then reuse those without re-asking. Repos enable codebase answers + git-history experts.
         5. noestimates_propose_stories — slice into THIN VERTICAL slices (one customer-facing capability
            each, across layers), ordered by value. Split anything flagged too_big. See the slicing rubric.
         6. noestimates_set_acceptance_criteria — testable criteria per story.

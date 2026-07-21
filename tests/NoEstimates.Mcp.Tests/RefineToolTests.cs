@@ -84,6 +84,59 @@ public class RefineToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Apply_accepts_repos_and_open_questions_and_they_appear_in_status()
+    {
+        var started = await RefineTools.RefineAsync(_service, "start", target: "Export the report", kind: "story");
+        var key = JsonDocument.Parse(Json(started)).RootElement.GetProperty("key").GetString()!;
+
+        await RefineTools.RefineAsync(
+            _service, "apply", key: key,
+            repos: [new RepoArg { Name = "reporting-service", Path = "D:/repos/reporting-service" }],
+            openQuestions: ["Which auth scheme does the export endpoint use?"]);
+
+        var status = await RefineTools.RefineAsync(_service, "status", key: key);
+        var root = JsonDocument.Parse(Json(status)).RootElement;
+
+        var repos = root.GetProperty("draft").GetProperty("Repos");
+        Assert.Equal(1, repos.GetArrayLength());
+        Assert.Equal("reporting-service", repos[0].GetProperty("Name").GetString());
+
+        var openQuestions = root.GetProperty("draft").GetProperty("OpenQuestions");
+        Assert.Equal(1, openQuestions.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task View_exposes_non_blocking_warnings_alongside_gaps()
+    {
+        var started = await RefineTools.RefineAsync(_service, "start", target: "Export the report", kind: "story");
+        var key = JsonDocument.Parse(Json(started)).RootElement.GetProperty("key").GetString()!;
+
+        var applied = await RefineTools.RefineAsync(
+            _service, "apply", key: key,
+            asA: "analyst", iWant: "export the report as CSV", soThat: "I can reconcile it",
+            acceptanceCriteria: ["A CSV download is offered"]);
+
+        var root = JsonDocument.Parse(Json(applied)).RootElement;
+        Assert.True(root.GetProperty("ready").GetBoolean());
+        Assert.True(root.GetProperty("warnings").GetArrayLength() > 0);
+    }
+
+    [Fact]
+    public async Task Finalize_still_succeeds_when_repos_and_open_questions_are_never_set()
+    {
+        var started = await RefineTools.RefineAsync(_service, "start", target: "Export the report", kind: "story");
+        var key = JsonDocument.Parse(Json(started)).RootElement.GetProperty("key").GetString()!;
+
+        await RefineTools.RefineAsync(
+            _service, "apply", key: key,
+            asA: "analyst", iWant: "export the report as CSV", soThat: "I can reconcile it",
+            acceptanceCriteria: ["A CSV download is offered"]);
+
+        var finalized = await RefineTools.RefineAsync(_service, "finalize", key: key);
+        Assert.Contains("\"handedToPipeline\":false", Json(finalized));
+    }
+
+    [Fact]
     public async Task Status_for_unknown_key_reports_not_existing()
     {
         var result = await RefineTools.RefineAsync(_service, "status", key: "DRAFT-99");

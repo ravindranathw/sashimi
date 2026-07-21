@@ -1,3 +1,5 @@
+using NoEstimates.Core.Domain;
+
 namespace NoEstimates.Core.Refinement;
 
 /// <summary>
@@ -14,6 +16,13 @@ public sealed record DraftPatch
     public IReadOnlyList<string>? Labels { get; init; }
 
     public IReadOnlyList<string>? Components { get; init; }
+
+    /// <summary>Repositories relevant to this item. ASK the human for path(s); never guess. Replaces.</summary>
+    public IReadOnlyList<Repo>? Repos { get; init; }
+
+    /// <summary>Questions still unresolved after asking the human/searching the repo(s). Pass the full
+    /// remaining list — replaces, like AcceptanceCriteria.</summary>
+    public IReadOnlyList<string>? OpenQuestions { get; init; }
 
     // Epic
     public string? Goal { get; init; }
@@ -47,6 +56,8 @@ public sealed record DraftPatch
             Description = Description ?? draft.Description,
             Labels = Labels ?? draft.Labels,
             Components = Components ?? draft.Components,
+            Repos = Repos ?? draft.Repos,
+            OpenQuestions = OpenQuestions ?? draft.OpenQuestions,
             Goal = Goal ?? draft.Goal,
             Scope = Scope ?? draft.Scope,
             NonGoals = NonGoals ?? draft.NonGoals,

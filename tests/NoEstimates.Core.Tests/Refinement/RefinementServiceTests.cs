@@ -111,6 +111,59 @@ public class RefinementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Apply_records_repos_and_open_questions_and_a_later_apply_replaces_the_open_question_list()
+    {
+        var service = NewService();
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+
+        var afterFirst = await service.ApplyAsync(key, new DraftPatch
+        {
+            Repos = [new Repo { Name = "reporting-service", Path = "D:/repos/reporting-service" }],
+            OpenQuestions = ["Which auth scheme does the export endpoint use?", "Is CSV the only export format?"],
+        });
+
+        Assert.Single(afterFirst.Session.Draft.Repos);
+        Assert.Equal("reporting-service", afterFirst.Session.Draft.Repos[0].Name);
+        Assert.Equal(2, afterFirst.Session.Draft.OpenQuestions.Count);
+
+        // Resolving one question: drop it from the open list, log it as answered.
+        var afterSecond = await service.ApplyAsync(key, new DraftPatch
+        {
+            OpenQuestions = ["Is CSV the only export format?"],
+            AddQa = [new QaEntry { Question = "Which auth scheme?", Answer = "Bearer token via the gateway" }],
+        });
+
+        Assert.Single(afterSecond.Session.Draft.OpenQuestions);
+        Assert.Equal("Is CSV the only export format?", afterSecond.Session.Draft.OpenQuestions[0]);
+        Assert.Single(afterSecond.Session.Draft.QaLog);
+        // Repos were not re-supplied on this patch, so they carry forward unchanged.
+        Assert.Single(afterSecond.Session.Draft.Repos);
+    }
+
+    [Fact]
+    public async Task Finalize_succeeds_without_force_even_with_open_questions_pending()
+    {
+        var service = NewService();
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered"],
+            OpenQuestions = ["Is CSV the only export format?"],
+        });
+
+        var result = await service.FinalizeAsync(key); // no force — warnings must not block
+
+        Assert.False(result.HandedToPipeline);
+        Assert.NotNull(result.Story);
+        Assert.Single(result.Story!.OpenQuestions);
+    }
+
+    [Fact]
     public async Task Suggest_snapshots_backlog_grounded_ideas()
     {
         var pastWork = new FakePastWorkProvider(new FlowSample
@@ -198,6 +251,8 @@ public class RefinementServiceTests : IDisposable
             IWant = "export the monthly report as CSV",
             SoThat = "I can reconcile it in my spreadsheet",
             AcceptanceCriteria = ["A CSV download is offered", "The CSV includes all visible columns"],
+            Repos = [new Repo { Name = "reporting-service" }],
+            OpenQuestions = ["Is CSV the only export format?"],
         });
 
         var result = await service.FinalizeAsync(key);
@@ -206,15 +261,21 @@ public class RefinementServiceTests : IDisposable
         Assert.Equal(RefinementKind.Story, result.Kind);
         Assert.NotNull(result.Story);
         Assert.Equal(2, result.Story!.AcceptanceCriteria.Count);
+        Assert.Single(result.Story!.Repos);
+        Assert.Single(result.Story!.OpenQuestions);
         Assert.StartsWith("As a finance analyst", result.Narrative);
 
         // No pipeline run was created for a single story.
         Assert.Null(await engine.StatusAsync(key));
 
-        // A finalized story document was emitted.
+        // A finalized story document was emitted, carrying repos and open questions.
         var doc = Path.Combine(_root, "refine", key.Value, "story.md");
         Assert.True(File.Exists(doc));
-        Assert.Contains("Acceptance criteria", await File.ReadAllTextAsync(doc));
+        var docText = await File.ReadAllTextAsync(doc);
+        Assert.Contains("Acceptance criteria", docText);
+        Assert.Contains("Repositories", docText);
+        Assert.Contains("reporting-service", docText);
+        Assert.Contains("Open questions", docText);
     }
 
     [Fact]

@@ -272,7 +272,7 @@ public class RefinementServiceTests : IDisposable
         var doc = Path.Combine(_root, "refine", key.Value, "story.md");
         Assert.True(File.Exists(doc));
         var docText = await File.ReadAllTextAsync(doc);
-        Assert.Contains("Acceptance criteria", docText);
+        Assert.Contains("Acceptance Criteria", docText);
         Assert.Contains("Repositories", docText);
         Assert.Contains("reporting-service", docText);
         Assert.Contains("Open questions", docText);

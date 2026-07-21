@@ -60,10 +60,20 @@ public sealed class WordExporter : IReportExporter
                 Bullet(body, $"Suggested splits: {string.Join("; ", story.SplitSuggestions)}");
             }
 
-            foreach (var ac in story.AcceptanceCriteria)
+            if (story.AcceptanceCriteria.Count > 0)
             {
-                var verifier = ac.VerifiedBy is { Length: > 0 } v ? $" — {v}" : string.Empty;
-                Bullet(body, $"[{ac.Status}] {ac.Text}{verifier}");
+                Heading(body, "Acceptance Criteria", 4);
+                foreach (var ac in story.AcceptanceCriteria)
+                {
+                    var status = ac.Status switch
+                    {
+                        "Verified" => " ✓",
+                        "Rejected" => " (rejected)",
+                        _ => string.Empty,
+                    };
+                    var verifier = ac.VerifiedBy is { Length: > 0 } v ? $" — {v}" : string.Empty;
+                    Bullet(body, $"{ac.Text}{status}{verifier}");
+                }
             }
         }
 

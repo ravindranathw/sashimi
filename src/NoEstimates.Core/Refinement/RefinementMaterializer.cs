@@ -109,10 +109,10 @@ public static class RefinementMaterializer
         var acs = draft.AcceptanceCriteria.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
         if (acs.Count > 0)
         {
-            sb.AppendLine("## Acceptance criteria");
+            sb.AppendLine("### Acceptance Criteria");
             foreach (var ac in acs)
             {
-                sb.Append("- [ ] ").AppendLine(ac.Trim());
+                sb.Append("- ").AppendLine(ac.Trim());
             }
 
             sb.AppendLine();

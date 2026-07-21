@@ -116,11 +116,20 @@ public static class EpicMarkdownRenderer
                 sb.Append("- **Suggested splits:** ").AppendLine(string.Join("; ", story.SplitSuggestions));
             }
 
-            foreach (var ac in story.AcceptanceCriteria)
+            if (story.AcceptanceCriteria.Count > 0)
             {
-                var verifier = ac.VerifiedBy is { Length: > 0 } v ? $" — {v}" : string.Empty;
-                sb.Append("- [").Append(ac.Status == AcceptanceStatus.Verified ? 'x' : ' ').Append("] ")
-                    .Append(ac.Id).Append(": ").Append(ac.Text).AppendLine(verifier);
+                sb.AppendLine("#### Acceptance Criteria");
+                foreach (var ac in story.AcceptanceCriteria)
+                {
+                    var status = ac.Status switch
+                    {
+                        AcceptanceStatus.Verified => " ✓",
+                        AcceptanceStatus.Rejected => " (rejected)",
+                        _ => string.Empty,
+                    };
+                    var verifier = ac.VerifiedBy is { Length: > 0 } v ? $" — {v}" : string.Empty;
+                    sb.Append("- ").Append(ac.Text).Append(status).AppendLine(verifier);
+                }
             }
 
             sb.AppendLine();

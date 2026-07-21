@@ -115,7 +115,9 @@ public class RefinementMaterializerTests
         var document = RefinementMaterializer.ComposeStoryDocument(draft);
 
         Assert.Contains("Operators need a fast way to halt a stuck job", document);
-        Assert.Contains("## Acceptance criteria", document);
+        Assert.Contains("### Acceptance Criteria", document);
+        Assert.Contains("- A stop control appears for running jobs", document);
+        Assert.DoesNotContain("[ ]", document);
         Assert.Contains("Repositories", document);
         Assert.Contains("batch-svc", document);
         Assert.Contains("Clarifications:", document);

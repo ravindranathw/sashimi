@@ -86,8 +86,9 @@ public class EpicMarkdownRendererTests
         Assert.Contains("## Stories (1/2 accepted)", md, StringComparison.Ordinal);
         Assert.Contains("### S1: First slice ✓", md, StringComparison.Ordinal);
         Assert.Contains("_so that value lands early_", md, StringComparison.Ordinal);
-        Assert.Contains("- [x] S1-AC1: It works — PO", md, StringComparison.Ordinal);
-        Assert.Contains("- [ ] S1-AC2: It is tested", md, StringComparison.Ordinal);
+        Assert.Contains("#### Acceptance Criteria", md, StringComparison.Ordinal);
+        Assert.Contains("- It works ✓ — PO", md, StringComparison.Ordinal);
+        Assert.Contains("- It is tested", md, StringComparison.Ordinal);
     }
 
     [Fact]

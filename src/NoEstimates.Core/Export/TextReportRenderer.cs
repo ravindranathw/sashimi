@@ -68,11 +68,17 @@ internal static class TextReportRenderer
 
             if (story.AcceptanceCriteria.Count > 0)
             {
-                sb.AppendLine(markdown ? "**Acceptance criteria:**" : "Acceptance criteria:");
+                Heading(sb, 4, "Acceptance Criteria", markdown);
                 foreach (var ac in story.AcceptanceCriteria)
                 {
+                    var status = ac.Status switch
+                    {
+                        "Verified" => " ✓",
+                        "Rejected" => " (rejected)",
+                        _ => string.Empty,
+                    };
                     var verifier = ac.VerifiedBy is { Length: > 0 } v ? $" — {v}" : string.Empty;
-                    Bullet(sb, $"[{ac.Status}] {ac.Text}{verifier}", markdown);
+                    Bullet(sb, $"{ac.Text}{status}{verifier}", markdown);
                 }
             }
 

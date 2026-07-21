@@ -19,6 +19,7 @@ public sealed class RefinementService
     private readonly IWorkflowEngine _engine;
     private readonly IAuthoredBacklogWriter? _authored;
     private readonly IClock _clock;
+    private readonly IStoryStore? _stories;
 
     public RefinementService(
         IRefinementStore store,
@@ -27,7 +28,8 @@ public sealed class RefinementService
         IIssueTracker tracker,
         IWorkflowEngine engine,
         IAuthoredBacklogWriter? authoredBacklog = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        IStoryStore? stories = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _suggester = suggester ?? throw new ArgumentNullException(nameof(suggester));
@@ -36,6 +38,7 @@ public sealed class RefinementService
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _authored = authoredBacklog;
         _clock = clock ?? SystemClock.Instance;
+        _stories = stories;
     }
 
     /// <summary>
@@ -57,7 +60,8 @@ public sealed class RefinementService
             }
 
             var ticket = await _tracker.GetTicketAsync(existingKey, cancellationToken).ConfigureAwait(false);
-            return await CreateSessionAsync(DraftFromTicket(ticket, kind), cancellationToken).ConfigureAwait(false);
+            return await CreateSessionAsync(DraftFromTicket(ticket, ResolveKind(ticket, kind)), cancellationToken)
+                .ConfigureAwait(false);
         }
 
         var key = await _allocator.AllocateAsync(cancellationToken).ConfigureAwait(false);
@@ -152,8 +156,19 @@ public sealed class RefinementService
             };
         }
 
-        await _store.WriteArtifactAsync(key, "story.md", RefinementMaterializer.ComposeStoryDocument(draft), cancellationToken)
-            .ConfigureAwait(false);
+        var storyDocument = RefinementMaterializer.ComposeStoryDocument(draft);
+        var story = RefinementMaterializer.ToStory(draft);
+
+        // The refine session's own story.md is the interview scratch-space mirror. The story is also
+        // promoted to its own canonical stories/<key>/ location — the standalone-story counterpart to how
+        // a finalized epic gets promoted into epics/<key>/epic.json — so it never has to share a folder
+        // with, or be confused with, an actual epic pipeline run.
+        await _store.WriteArtifactAsync(key, "story.md", storyDocument, cancellationToken).ConfigureAwait(false);
+        if (_stories is not null)
+        {
+            await _stories.SaveAsync(story, storyDocument, _clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        }
+
         await AppendAuthoredAsync(new AuthoredItem
         {
             Key = key,
@@ -170,7 +185,7 @@ public sealed class RefinementService
             Key = key,
             Kind = RefinementKind.Story,
             HandedToPipeline = false,
-            Story = RefinementMaterializer.ToStory(draft),
+            Story = story,
             Narrative = RefinementMaterializer.ComposeStoryNarrative(draft),
             NextAction = "Story is refined and complete. No forecast is produced for a single story.",
         };
@@ -193,6 +208,19 @@ public sealed class RefinementService
         await _store.SaveAsync(session, cancellationToken).ConfigureAwait(false);
         return View(session, resumed: false);
     }
+
+    /// <summary>
+    /// For an existing ticket, its own issue type is authoritative — a caller-supplied (or defaulted)
+    /// 'epic' kind must never route an actual Story ticket into the epic pipeline on finalize, which would
+    /// leave it materialized under epics/&lt;key&gt;/epic.json instead of as a finalized story.
+    /// </summary>
+    private static RefinementKind ResolveKind(Ticket ticket, RefinementKind requested) =>
+        ticket.IssueType?.Trim().ToLowerInvariant() switch
+        {
+            "epic" => RefinementKind.Epic,
+            { Length: > 0 } => RefinementKind.Story,
+            _ => requested,
+        };
 
     private static RefinementDraft DraftFromTicket(Ticket ticket, RefinementKind kind) => new()
     {

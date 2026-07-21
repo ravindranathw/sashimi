@@ -260,7 +260,11 @@ discovery. Repeated columns and the common Jira date formats are handled automat
   .lock       advisory lock (reclaimed if stale)
   exports/    generated documents
 <StateRoot>/index.json              rebuildable epic list
-<StateRoot>/refine/DRAFT-1/         refinement sessions (session.json + session.md, story.md when finalized)
+<StateRoot>/refine/DRAFT-1/         refinement sessions (session.json + session.md; interview scratch space)
+<StateRoot>/stories/PROJ-456/
+  story.json  canonical finalized story (source of truth)
+  story.md    regenerated human mirror
+  phase.json  {status, updatedAt} for fast resume/list
 <StateRoot>/authored-backlog.csv    finalized authored items (owned; source export is never written)
 ```
 

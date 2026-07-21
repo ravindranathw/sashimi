@@ -33,14 +33,16 @@ public class RefinementServiceTests : IDisposable
 
     private string AuthoredPath => Path.Combine(_root, "authored-backlog.csv");
 
-    private RefinementService NewService(IRefinementSuggester? suggester = null, IWorkflowEngine? engine = null) => new(
+    private RefinementService NewService(
+        IRefinementSuggester? suggester = null, IWorkflowEngine? engine = null, IStoryStore? stories = null) => new(
         new FileSystemRefinementStore(_root, _clock),
         suggester ?? new BacklogRefinementSuggester(_pastWork),
         new FileSystemDraftKeyAllocator(_root, "DRAFT", _clock),
         _tracker,
         engine ?? NewEngine(),
         new CsvAuthoredBacklogWriter(AuthoredPath, _clock),
-        clock: _clock);
+        clock: _clock,
+        stories: stories);
 
     [Fact]
     public async Task Start_with_a_name_authors_a_new_draft_epic_with_a_draft_key()
@@ -75,6 +77,63 @@ public class RefinementServiceTests : IDisposable
         Assert.Equal("Batch functionality", view.Session.Draft.Title);
         Assert.Equal("Existing description", view.Session.Draft.Description);
         Assert.Equal(1, _tracker.FetchCount);
+    }
+
+    [Fact]
+    public async Task Start_from_an_existing_story_key_resolves_kind_from_the_ticket_even_if_epic_was_requested()
+    {
+        _tracker.With(new Ticket
+        {
+            Key = IssueKey.Parse("XD-500"),
+            Summary = "Export the monthly report",
+            IssueType = "Story",
+            Labels = ["reporting"],
+        });
+        var service = NewService();
+
+        // Caller asked for 'epic' (e.g. the default when a host forgets to pass kind) — the ticket's own
+        // type must win, or finalize would wrongly hand a story off into the epic pipeline.
+        var view = await service.StartAsync("XD-500", RefinementKind.Epic);
+
+        Assert.Equal(RefinementKind.Story, view.Session.Draft.Kind);
+    }
+
+    [Fact]
+    public async Task Start_from_an_existing_epic_key_keeps_epic_kind()
+    {
+        _tracker.With(new Ticket
+        {
+            Key = IssueKey.Parse("XD-501"),
+            Summary = "Batch job operations",
+            IssueType = "Epic",
+        });
+        var service = NewService();
+
+        var view = await service.StartAsync("XD-501", RefinementKind.Story);
+
+        Assert.Equal(RefinementKind.Epic, view.Session.Draft.Kind);
+    }
+
+    [Fact]
+    public async Task Finalize_story_promotes_it_to_the_dedicated_story_store_not_the_epics_folder()
+    {
+        var service = NewService(stories: new FileSystemStoryStore(_root));
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered"],
+        });
+
+        await service.FinalizeAsync(key);
+
+        Assert.True(File.Exists(Path.Combine(_root, "stories", key.Value, "story.json")));
+        Assert.True(File.Exists(Path.Combine(_root, "stories", key.Value, "story.md")));
+        Assert.True(File.Exists(Path.Combine(_root, "stories", key.Value, "phase.json")));
+        Assert.False(Directory.Exists(Path.Combine(_root, "epics", key.Value)));
     }
 
     [Fact]

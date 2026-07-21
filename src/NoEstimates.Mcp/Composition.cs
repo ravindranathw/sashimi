@@ -71,6 +71,8 @@ public static class Composition
         // suggestions over whichever IPastWorkProvider is registered (backlog export or Rovo).
         services.AddSingleton<IRefinementStore>(sp =>
             new FileSystemRefinementStore(options.StateRoot, sp.GetRequiredService<IClock>()));
+        // Finalized standalone stories are promoted here — the story counterpart to epics/<key>/epic.json.
+        services.AddSingleton<IStoryStore>(_ => new FileSystemStoryStore(options.StateRoot));
         services.AddSingleton<IDraftKeyAllocator>(sp =>
             new FileSystemDraftKeyAllocator(options.StateRoot, options.DraftKeyPrefix, sp.GetRequiredService<IClock>()));
         // Finalized authored items are appended here (a separate, owned file — never the source export).
@@ -93,7 +95,8 @@ public static class Composition
             sp.GetRequiredService<IIssueTracker>(),
             sp.GetRequiredService<IWorkflowEngine>(),
             sp.GetRequiredService<IAuthoredBacklogWriter>(),
-            sp.GetRequiredService<IClock>()));
+            sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<IStoryStore>()));
 
         // Planning + forecasting.
         services.AddSingleton<IPlanningService, PlanningService>();

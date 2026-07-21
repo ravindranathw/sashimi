@@ -78,6 +78,57 @@ public class PlanningServiceTests : IDisposable
         Assert.Equal(SizeFlag.Ok, state.Stories[0].SizeFlag);
         Assert.Equal(SizeFlag.TooBig, state.Stories[1].SizeFlag);
         Assert.NotEmpty(state.Stories[1].SplitSuggestions);
+        Assert.Empty(state.Questions); // repos were recorded, so no missing-repos nudge
+    }
+
+    [Fact]
+    public async Task Propose_stories_without_repos_skips_the_gate_and_notes_an_open_question()
+    {
+        await _engine.BeginAsync(Key);
+        await _planning.AssessComplexityAsync(Key, "needs_research", null);
+        await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
+
+        // No RecordReposAsync call — proposing stories straight from SimilarWorkGathered must not throw.
+        var state = await _planning.ProposeStoriesAsync(Key, [new StoryDraft { Title = "Add cart page" }]);
+
+        Assert.Equal(Phase.StoriesProposed, state.Phase);
+        var question = Assert.Single(state.Questions);
+        Assert.Null(question.StoryId); // epic-level — must never block AcceptStoryAsync
+        Assert.False(question.Resolved);
+        Assert.Contains("repositor", question.Question, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Proposing_stories_again_without_repos_does_not_duplicate_the_open_question()
+    {
+        await _engine.BeginAsync(Key);
+        await _planning.AssessComplexityAsync(Key, "needs_research", null);
+        await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
+        await _planning.ProposeStoriesAsync(Key, [new StoryDraft { Title = "Add cart page" }]);
+
+        var state = await _planning.ProposeStoriesAsync(Key,
+        [
+            new StoryDraft { Title = "Add cart page" },
+            new StoryDraft { Title = "Add checkout page" },
+        ]);
+
+        Assert.Single(state.Questions);
+    }
+
+    [Fact]
+    public async Task Recording_repos_after_slicing_resolves_the_open_question_without_rewinding_the_phase()
+    {
+        await _engine.BeginAsync(Key);
+        await _planning.AssessComplexityAsync(Key, "needs_research", null);
+        await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
+        await _planning.ProposeStoriesAsync(Key, [new StoryDraft { Title = "Add cart page" }]);
+
+        var state = await _planning.RecordReposAsync(Key, [new Repo { Name = "shop", Path = "/shop" }]);
+
+        Assert.Equal(Phase.StoriesProposed, state.Phase); // stayed put, did not rewind to ReposRecorded
+        Assert.Single(state.Repos);
+        var question = Assert.Single(state.Questions);
+        Assert.True(question.Resolved);
     }
 
     [Fact]

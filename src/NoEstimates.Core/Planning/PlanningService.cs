@@ -52,12 +52,22 @@ public sealed class PlanningService : IPlanningService
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Id of the placeholder question <see cref="ProposeStoriesAsync"/> raises when slicing proceeds
+    /// without any repos recorded, so it can be found again and resolved once repos do arrive.</summary>
+    private const string MissingReposQuestionId = "Q-repos";
+
     public Task<EpicState> RecordReposAsync(
         IssueKey key, IReadOnlyList<Repo> repos, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(repos);
-        return _engine.AdvanceAsync(
-            key, Phase.ReposRecorded, s => s with { Repos = repos.ToList() }, cancellationToken);
+
+        // AdvanceToAtLeastAsync (not AdvanceAsync): repos may be recorded late, after slicing already
+        // skipped straight past this phase — recording them shouldn't require rewinding the epic.
+        return _engine.AdvanceToAtLeastAsync(
+            key,
+            Phase.ReposRecorded,
+            s => s with { Repos = repos.ToList(), Questions = ResolveMissingReposQuestion(s.Questions) },
+            cancellationToken);
     }
 
     public Task<EpicState> ProposeStoriesAsync(
@@ -86,10 +96,44 @@ public sealed class PlanningService : IPlanningService
                     });
                 }
 
-                return s with { Stories = built };
+                return s with { Stories = built, Questions = WithMissingReposQuestion(s) };
             },
             cancellationToken);
     }
+
+    // Repos aren't mandatory before slicing — the user may not know them yet. When slicing proceeds
+    // without any, note it as a non-blocking open question (epic-level, not tied to a story, so it never
+    // blocks AcceptStoryAsync) so a human/coding agent is asked for repos later instead of the tool just
+    // assuming there are none.
+    private static IReadOnlyList<OpenQuestion> WithMissingReposQuestion(EpicState state)
+    {
+        if (state.Repos.Count > 0 ||
+            state.Questions.Any(q => string.Equals(q.Id, MissingReposQuestionId, StringComparison.Ordinal)))
+        {
+            return state.Questions;
+        }
+
+        return
+        [
+            .. state.Questions,
+            new OpenQuestion
+            {
+                Id = MissingReposQuestionId,
+                Question = "Which repository/repositories does this epic touch? Not recorded before slicing " +
+                    "— ask the human, then record with noestimates_record_repos so the coding agent can " +
+                    "search the code when it plans implementation.",
+            },
+        ];
+    }
+
+    private static IReadOnlyList<OpenQuestion> ResolveMissingReposQuestion(IReadOnlyList<OpenQuestion> questions) =>
+        questions.Any(q => string.Equals(q.Id, MissingReposQuestionId, StringComparison.Ordinal))
+            ? questions
+                .Select(q => string.Equals(q.Id, MissingReposQuestionId, StringComparison.Ordinal)
+                    ? q with { Resolved = true, Answer = "Repositories recorded." }
+                    : q)
+                .ToList()
+            : questions;
 
     public Task<EpicState> SetAcceptanceCriteriaAsync(
         IssueKey key, string storyId, IReadOnlyList<string> criteria, CancellationToken cancellationToken = default)

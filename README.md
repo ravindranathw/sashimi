@@ -48,8 +48,9 @@ flowchart TD
     A[Created] --> B[IssueFetched]
     B --> C[ComplexityAssessed]
     C --> D[SimilarWorkGathered]
-    D --> E[ReposRecorded]
+    D --> E["ReposRecorded<br/>(optional)"]
     E --> F[StoriesProposed]
+    D -. "repos not known yet" .-> F
     F --> G[AcceptanceCriteriaDrafted]
     G --> H{"InThreeAmigosReview"}
     H -- "refine / add criteria" --> F
@@ -60,13 +61,13 @@ flowchart TD
     L --> M[Completed]
 
     classDef optional stroke-dasharray: 4 3;
-    class K,L optional;
+    class E,K,L optional;
 ```
 
 1. **Begin** — fetch & snapshot the ticket via Rovo.
 2. **Assess complexity** — *simple* (host LLM general knowledge) vs *needs_research* (past work + codebase).
 3. **Find similar work** — live JQL via Rovo → resolved tickets with cycle times + candidate experts.
-4. **Record repos** — so the agent can search code and identify experts from git history.
+4. **Record repos** *(optional)* — so the agent can search code and identify experts from git history. Not known yet? Slicing may proceed without it; the tool records a non-blocking open question so repos get asked for again later instead of being assumed absent.
 5. **Propose stories** — **thin vertical slices**: each a single customer-facing capability across whatever layers it needs (REST + shell + UI, not a technical layer on its own), ≤1–3 days, ordered by value. Each gets a size flag and split suggestions from a cycle-time heuristic.
 6. **Acceptance criteria** + **three-amigos** refine/verify loop.
 7. **Accept** stories (blocked until criteria verified and questions resolved).
@@ -82,7 +83,7 @@ The tool is **not autonomous** — the host LLM does the reasoning, but it is in
 
 | # | When | What the tool does | What the human decides |
 | --- | --- | --- | --- |
-| 1 | **Repo intake** (before slicing) | The agent must **ask which repository/repositories** this epic touches before `record_repos`. It does not guess. | Which repos to search. Say *"use the same repo(s) for every epic"* once and it stops re-asking and reuses them. |
+| 1 | **Repo intake** (before slicing) | The agent must **ask which repository/repositories** this epic touches before `record_repos`. It does not guess. Not a hard gate — the user may not know yet, so slicing may proceed without it; when it does, a non-blocking open question is recorded so repos get asked for again later instead of silently assumed absent. | Which repos to search, now or later. Say *"use the same repo(s) for every epic"* once and it stops re-asking and reuses them. |
 | 2 | **Thin-context gate** (before slicing) | `TicketContextHeuristics` flags an epic as **poor-context** (no/short description, no labels or components). The next-action guidance then tells the agent to **stop and raise open questions** instead of slicing a bare title. | Supply the missing scope by answering the open questions. |
 | 3 | **Open questions** (during refinement) | Unanswered questions are first **answered from data** (past work + recorded codebases). If still unresolved, the tool **surfaces the likely expert** (git + ticket history) to relay to. | Answer the relayed question, or confirm the data-derived answer. |
 | 4 | **Story flags** (after slicing) | Each story carries a **size flag** (`too_big` / `unknown`) and a **grounding** marker (which slices are guesses vs grounded in the ticket/past work). | Which flagged stories to split or refine. |

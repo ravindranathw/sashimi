@@ -9,6 +9,7 @@ public class WorkflowTransitionsTests
     [InlineData(Phase.IssueFetched, Phase.ComplexityAssessed)]
     [InlineData(Phase.ComplexityAssessed, Phase.SimilarWorkGathered)]
     [InlineData(Phase.SimilarWorkGathered, Phase.ReposRecorded)]
+    [InlineData(Phase.SimilarWorkGathered, Phase.StoriesProposed)] // repos are optional, not mandatory
     [InlineData(Phase.ReposRecorded, Phase.StoriesProposed)]
     [InlineData(Phase.StoriesProposed, Phase.AcceptanceCriteriaDrafted)]
     [InlineData(Phase.AcceptanceCriteriaDrafted, Phase.InThreeAmigosReview)]

@@ -23,6 +23,10 @@ public static class WorkflowPrompts
            recording them; do NOT guess. Skip asking ONLY if the user has already said to reuse the same
            repo(s) for every epic, or if this epic already went through refine(action:'apply', repos:[...])
            — then reuse those without re-asking. Repos enable codebase answers + git-history experts.
+           NOT a hard gate: at this early stage the user may genuinely not know which repos are involved
+           yet. If they don't, don't block on it — proceed straight to noestimates_propose_stories, which
+           records a non-blocking open question so repos get asked for again later (e.g. while a coding
+           agent is planning implementation) instead of being silently assumed absent.
         5. noestimates_propose_stories — slice into THIN VERTICAL slices (one customer-facing capability
            each, across layers), ordered by value. Split anything flagged too_big. See the slicing rubric.
         6. noestimates_set_acceptance_criteria — testable criteria per story.
@@ -37,6 +41,8 @@ public static class WorkflowPrompts
 
         HUMAN IN THE LOOP — you do not decide alone; hand off to the user at these checkpoints:
         - Repos (step 4): ask which repo(s), unless a standing "same repos for every epic" default was given.
+          If the user doesn't know yet, don't block — proceed to slicing; the tool notes an open question
+          so it gets asked again later rather than being dropped.
         - Thin context: if the ticket is flagged poor-context (contextGaps), STOP and raise open questions
           with noestimates_record_open_question before slicing — do not invent scope from a bare title.
         - Open questions: answer from data first (noestimates_recommend_answer); only then relay to the

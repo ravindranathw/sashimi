@@ -17,7 +17,11 @@ public static class WorkflowTransitions
             [Phase.Created] = [Phase.IssueFetched],
             [Phase.IssueFetched] = [Phase.ComplexityAssessed],
             [Phase.ComplexityAssessed] = [Phase.SimilarWorkGathered],
-            [Phase.SimilarWorkGathered] = [Phase.ReposRecorded],
+            // Repos are useful, not mandatory: at authoring time the user may not know which repos are
+            // involved yet, so slicing may proceed straight from SimilarWorkGathered. When it does,
+            // PlanningService.ProposeStoriesAsync notes an open question so a human/coding agent is asked
+            // for repos later instead of the tool silently assuming none exist.
+            [Phase.SimilarWorkGathered] = [Phase.ReposRecorded, Phase.StoriesProposed],
             [Phase.ReposRecorded] = [Phase.StoriesProposed],
             [Phase.StoriesProposed] = [Phase.AcceptanceCriteriaDrafted],
             [Phase.AcceptanceCriteriaDrafted] = [Phase.InThreeAmigosReview],
@@ -43,7 +47,9 @@ public static class WorkflowTransitions
         Phase.Created => "Fetch the issue with noestimates_begin.",
         Phase.IssueFetched => "Assess complexity with noestimates_assess_complexity.",
         Phase.ComplexityAssessed => "Gather similar past work with noestimates_find_similar_work.",
-        Phase.SimilarWorkGathered => "Record relevant repositories with noestimates_record_repos.",
+        Phase.SimilarWorkGathered => "Record relevant repositories with noestimates_record_repos if known, " +
+            "or skip straight to noestimates_propose_stories if the repo(s) aren't known yet — that records " +
+            "an open question so they get asked for later instead of being assumed.",
         Phase.ReposRecorded => "Propose right-sized stories with noestimates_propose_stories.",
         Phase.StoriesProposed => "Draft acceptance criteria with noestimates_set_acceptance_criteria.",
         Phase.AcceptanceCriteriaDrafted => "Run the three-amigos review (noestimates_refine_story / noestimates_verify_criterion).",

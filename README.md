@@ -27,12 +27,18 @@ slice.
 - `start` — begin (or resume) a session from a name or key; returns the draft, initial backlog
   suggestions, gaps, and readiness.
 - `suggest` — **backlog-grounded ideas**: what *similar resolved work* actually needed, offered as
-  scope/criteria to accept, edit, or reject (answer-then-suggest, so scope stays grounded in reality).
+  scope/criteria to accept, edit, or reject (answer-then-suggest, so scope stays grounded in reality). For
+  a **story** with a known parent epic (auto-detected from the tracker's Parent/Epic Link field, or
+  supplied via `apply(parentKey:…)`), this checks that epic's own already-completed sibling stories
+  first — a stronger signal than a textual match from anywhere else in the backlog — and only falls back
+  to the whole backlog when no sibling exists yet.
 - `apply` — record the user's interview answers into the draft and re-judge readiness.
 - `finalize` — an **epic** (once it clears the thin-context gate) is materialized into an enriched
   ticket and handed to the pipeline at `IssueFetched` — the host then continues with the normal
   `noestimates_*` tools. A **story** is completed as a well-formed INVEST story; there is no forecast for
-  a single story.
+  a single story. With `estimatesMode:true`, the story gets a 1–3 point estimate: a matching sibling's own
+  cycle time is used directly when one was found, otherwise the median across whatever backlog history
+  exists (or no points, if none does).
 
 Start the flow with the `refine_guide` prompt. Sessions are durable under `<StateRoot>/refine/` and
 resumable with `refine(action:'status', key)`. Finalized items are appended to a **local, owned**
@@ -248,7 +254,9 @@ Pass `--backlog <file.csv|file.xlsx>` to read the epic, its child stories, and s
 Export the backlog from Jira (Issues → Export → Excel CSV/“all fields”) including at least the
 **Key**, **Summary**, **Status**, **Created**, and **Resolved** columns; **Labels**, **Component/s**,
 **Issue Type**, **Assignee**, and **Parent**/**Epic Link** improve similarity, cycle time, and child
-discovery. Repeated columns and the common Jira date formats are handled automatically.
+discovery — the last of these also lets `refine story` find a story's already-completed siblings under
+the same epic for a tighter estimate. Repeated columns and the common Jira date formats are handled
+automatically.
 
 ## On-disk state
 

@@ -20,6 +20,11 @@ public static class JiraJqlBuilder
             clauses.Add($"project = {Quote(criteria.ProjectKey)}");
         }
 
+        if (criteria.ParentKey is { } parent)
+        {
+            clauses.Add($"parent = {Quote(parent.Value)}");
+        }
+
         if (criteria.OnlyResolved)
         {
             clauses.Add("statusCategory = Done");

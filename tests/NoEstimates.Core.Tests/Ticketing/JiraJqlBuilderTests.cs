@@ -1,3 +1,4 @@
+using NoEstimates.Core.Domain;
 using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Ticketing.Jira;
 
@@ -64,5 +65,17 @@ public class JiraJqlBuilderTests
         var jql = JiraJqlBuilder.Build(new SimilarityCriteria { OnlyResolved = false });
 
         Assert.Equal("ORDER BY resolutiondate DESC", jql);
+    }
+
+    [Fact]
+    public void Adds_parent_clause_when_parent_key_is_set()
+    {
+        var jql = JiraJqlBuilder.Build(new SimilarityCriteria
+        {
+            ParentKey = IssueKey.Parse("PROJ-1"),
+            OnlyResolved = false,
+        });
+
+        Assert.Equal("parent = \"PROJ-1\" ORDER BY resolutiondate DESC", jql);
     }
 }

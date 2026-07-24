@@ -49,6 +49,11 @@ public sealed class ExcelBacklogPastWorkProvider : IPastWorkProvider
             return false;
         }
 
+        if (criteria.ParentKey is { } parent && ticket.ParentKey != parent)
+        {
+            return false;
+        }
+
         if (criteria.ProjectKey is { Length: > 0 } project &&
             !string.Equals(ticket.Key.ProjectKey, project, StringComparison.OrdinalIgnoreCase))
         {

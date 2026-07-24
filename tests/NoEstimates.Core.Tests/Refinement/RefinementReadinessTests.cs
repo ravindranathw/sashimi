@@ -126,7 +126,29 @@ public class RefinementReadinessTests
     }
 
     [Fact]
-    public void Story_ready_with_repos_and_no_open_questions_has_no_warnings()
+    public void Story_ready_with_repos_no_open_questions_and_known_parent_has_no_warnings()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Key = IssueKey.Parse("DRAFT-2"),
+            Title = "Export monthly report",
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered on the report page"],
+            Repos = [new Repo { Name = "reporting-service" }],
+            ParentKey = IssueKey.Parse("PROJ-100"),
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.True(verdict.Ready);
+        Assert.Empty(verdict.Warnings);
+    }
+
+    [Fact]
+    public void Story_with_no_parent_key_warns_without_blocking()
     {
         var draft = new RefinementDraft
         {
@@ -143,7 +165,25 @@ public class RefinementReadinessTests
         var verdict = RefinementReadiness.Evaluate(draft, Now);
 
         Assert.True(verdict.Ready);
-        Assert.Empty(verdict.Warnings);
+        Assert.Contains(verdict.Warnings, w => w.Contains("parent epic", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Epic_never_warns_about_a_missing_parent_key()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Epic,
+            Key = IssueKey.Parse("DRAFT-1"),
+            Title = "Batch job operations",
+            Goal = "Let operators run, monitor, and control batch jobs from the admin surfaces.",
+            Scope = ["List deployed jobs with status"],
+            Repos = [new Repo { Name = "batch-service" }],
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.DoesNotContain(verdict.Warnings, w => w.Contains("parent epic", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

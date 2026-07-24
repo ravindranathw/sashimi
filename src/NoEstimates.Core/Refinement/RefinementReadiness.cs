@@ -123,6 +123,17 @@ public static class RefinementReadiness
             warnings.Add($"{draft.OpenQuestions.Count} open question(s) still unresolved — try to resolve them, or they'll ride along for the coding agent to ask about.");
         }
 
+        // A parent epic is auto-detected from the tracker's Parent/Epic Link field when one exists —
+        // this only fires when that lookup came up empty (a brand-new draft, or a real ticket with no
+        // parent recorded). Asking is a nudge, not a requirement: with no answer, refinement just falls
+        // back to searching the whole backlog for similar work, same as it always has.
+        if (draft.Kind == RefinementKind.Story && draft.ParentKey is null)
+        {
+            warnings.Add("No parent epic on record — ask the human which epic (if any) this story belongs " +
+                "to and record it with refine(action:'apply', parentKey:'KEY'). If there is none, no action " +
+                "needed; similar-work search and estimates fall back to the whole backlog.");
+        }
+
         return warnings;
     }
 }

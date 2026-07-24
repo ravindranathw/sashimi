@@ -40,6 +40,9 @@ public sealed record Ticket
     /// <summary>Child issues (epic → stories, story → subtasks).</summary>
     public IReadOnlyList<IssueKey> Children { get; init; } = [];
 
+    /// <summary>The parent/epic link (story → epic, subtask → story), when known.</summary>
+    public IssueKey? ParentKey { get; init; }
+
     public bool IsResolved =>
         Resolved is not null ||
         string.Equals(StatusCategory, "Done", StringComparison.OrdinalIgnoreCase);

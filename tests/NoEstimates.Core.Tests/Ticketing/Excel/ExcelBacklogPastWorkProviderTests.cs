@@ -1,3 +1,4 @@
+using NoEstimates.Core.Domain;
 using NoEstimates.Core.Tests.TestDoubles;
 using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Ticketing.Excel;
@@ -70,5 +71,22 @@ public class ExcelBacklogPastWorkProviderTests
             new SimilarityCriteria { Terms = ["login"], MaxResults = 1 });
 
         Assert.Single(samples);
+    }
+
+    [Fact]
+    public async Task Scopes_to_resolved_children_of_the_given_parent_key()
+    {
+        var table = FakeBacklogTableReader.Table(
+            ["Issue key", "Summary", "Issue Type", "Status Category", "Resolved", "Parent"],
+            ["PROJ-10", "Sibling under epic A", "Story", "Done", "2024-01-05", "PROJ-1"],
+            ["PROJ-11", "Unrelated story elsewhere", "Story", "Done", "2024-01-05", "PROJ-2"],
+            ["PROJ-12", "Another sibling under epic A", "Story", "Done", "2024-01-06", "PROJ-1"],
+            ["PROJ-13", "Still-open sibling under epic A", "Story", "In Progress", "", "PROJ-1"]);
+        var provider = new ExcelBacklogPastWorkProvider(new ExcelBacklog("b.xlsx", new FakeBacklogTableReader(table)));
+
+        var samples = await provider.FindSimilarWorkAsync(
+            new SimilarityCriteria { ParentKey = IssueKey.Parse("PROJ-1"), MaxResults = 10 });
+
+        Assert.Equal(["PROJ-12", "PROJ-10"], samples.Select(s => s.Key.Value));
     }
 }

@@ -47,12 +47,15 @@ public sealed class ExcelBacklog
 
         // Stitch parent → child links across the whole export, then attach them to each ticket.
         var childrenByParent = new Dictionary<IssueKey, List<IssueKey>>();
+        var parentByChild = new Dictionary<IssueKey, IssueKey>();
         foreach (var issue in parsed)
         {
             if (issue.ParentReference is null || !TryExtractKey(issue.ParentReference, out var parentKey))
             {
                 continue;
             }
+
+            parentByChild[issue.Ticket.Key] = parentKey;
 
             if (!childrenByParent.TryGetValue(parentKey, out var list))
             {
@@ -69,9 +72,10 @@ public sealed class ExcelBacklog
             var children = childrenByParent.TryGetValue(issue.Ticket.Key, out var kids)
                 ? (IReadOnlyList<IssueKey>)kids
                 : [];
+            var parent = parentByChild.TryGetValue(issue.Ticket.Key, out var p) ? p : (IssueKey?)null;
 
             // Later rows with the same key win, matching "last write" semantics of a flat export.
-            byKey[issue.Ticket.Key] = issue.Ticket with { Children = children };
+            byKey[issue.Ticket.Key] = issue.Ticket with { Children = children, ParentKey = parent };
         }
 
         return byKey;

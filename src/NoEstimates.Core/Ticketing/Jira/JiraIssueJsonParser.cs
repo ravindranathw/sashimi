@@ -54,6 +54,9 @@ public static partial class JiraIssueJsonParser
             Started = FindStarted(root),
             Url = GetString(root, "self"),
             Children = GetKeyArray(fields, "subtasks"),
+            ParentKey = GetString(GetProperty(fields, "parent"), "key") is { } parentKey && IssueKey.TryParse(parentKey, out var parsed)
+                ? parsed
+                : null,
         };
     }
 

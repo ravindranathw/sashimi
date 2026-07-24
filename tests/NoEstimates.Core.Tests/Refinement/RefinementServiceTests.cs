@@ -1,4 +1,5 @@
 using NoEstimates.Core.Domain;
+using NoEstimates.Core.Forecasting;
 using NoEstimates.Core.Persistence;
 using NoEstimates.Core.Refinement;
 using NoEstimates.Core.Slicing;
@@ -34,7 +35,8 @@ public class RefinementServiceTests : IDisposable
     private string AuthoredPath => Path.Combine(_root, "authored-backlog.csv");
 
     private RefinementService NewService(
-        IRefinementSuggester? suggester = null, IWorkflowEngine? engine = null, IStoryStore? stories = null) => new(
+        IRefinementSuggester? suggester = null, IWorkflowEngine? engine = null, IStoryStore? stories = null,
+        CycleTimePointEstimator? points = null) => new(
         new FileSystemRefinementStore(_root, _clock),
         suggester ?? new BacklogRefinementSuggester(_pastWork),
         new FileSystemDraftKeyAllocator(_root, "DRAFT", _clock),
@@ -42,7 +44,8 @@ public class RefinementServiceTests : IDisposable
         engine ?? NewEngine(),
         new CsvAuthoredBacklogWriter(AuthoredPath, _clock),
         clock: _clock,
-        stories: stories);
+        stories: stories,
+        points: points);
 
     [Fact]
     public async Task Start_with_a_name_authors_a_new_draft_epic_with_a_draft_key()
@@ -77,6 +80,25 @@ public class RefinementServiceTests : IDisposable
         Assert.Equal("Batch functionality", view.Session.Draft.Title);
         Assert.Equal("Existing description", view.Session.Draft.Description);
         Assert.Equal(1, _tracker.FetchCount);
+    }
+
+    [Fact]
+    public async Task Start_from_an_existing_story_auto_detects_its_parent_epic_from_the_ticket()
+    {
+        _tracker.With(new Ticket
+        {
+            Key = IssueKey.Parse("XD-500"),
+            Summary = "Export the monthly report",
+            IssueType = "Story",
+            ParentKey = IssueKey.Parse("XD-100"),
+        });
+        var service = NewService();
+
+        var view = await service.StartAsync("XD-500", RefinementKind.Story);
+
+        Assert.Equal("XD-100", view.Session.Draft.ParentKey?.Value);
+        // No nudge to ask the human — it was already found on the ticket.
+        Assert.DoesNotContain(view.Readiness.Warnings, w => w.Contains("parent epic", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -338,6 +360,99 @@ public class RefinementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Finalize_story_with_estimates_mode_copies_a_matching_siblings_own_cycle_time()
+    {
+        var epicKey = IssueKey.Parse("XD-1");
+        var pastWork = new FakePastWorkProvider(criteria => criteria.ParentKey == epicKey
+            ? [new FlowSample { Key = IssueKey.Parse("XD-10"), Summary = "Sibling", CycleTime = TimeSpan.FromHours(12) }]
+            : []);
+        var service = NewService(new BacklogRefinementSuggester(pastWork), points: new CycleTimePointEstimator());
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered"],
+            ParentKey = epicKey.Value,
+        });
+
+        var result = await service.FinalizeAsync(key, estimatesMode: true);
+
+        // 0.5 days -> 1 point (PointsFromDays); the DEFAULT (no history) would have been 2, proving this
+        // came from the sibling's own cycle time, not a generic default or a blended median.
+        Assert.Equal(1, result.Story!.Points);
+        Assert.Equal(StoryGrounding.SimilarWork, result.Story!.GroundedIn);
+    }
+
+    [Fact]
+    public async Task Finalize_story_with_estimates_mode_falls_back_to_the_median_when_no_sibling_is_found()
+    {
+        var pastWork = new FakePastWorkProvider(
+            new FlowSample { Key = IssueKey.Parse("XD-20"), Summary = "A", CycleTime = TimeSpan.FromDays(3) },
+            new FlowSample { Key = IssueKey.Parse("XD-21"), Summary = "B", CycleTime = TimeSpan.FromDays(4) });
+        var service = NewService(new BacklogRefinementSuggester(pastWork), points: new CycleTimePointEstimator());
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered"],
+        });
+
+        var result = await service.FinalizeAsync(key, estimatesMode: true);
+
+        // No parent epic known, so this is the whole-backlog median (3.5 days) -> 3 points.
+        Assert.Equal(3, result.Story!.Points);
+        Assert.Equal(StoryGrounding.SimilarWork, result.Story!.GroundedIn);
+    }
+
+    [Fact]
+    public async Task Finalize_story_with_estimates_mode_leaves_points_null_when_no_history_exists()
+    {
+        var service = NewService(points: new CycleTimePointEstimator());
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered"],
+        });
+
+        var result = await service.FinalizeAsync(key, estimatesMode: true);
+
+        Assert.Null(result.Story!.Points);
+    }
+
+    [Fact]
+    public async Task Finalize_story_without_estimates_mode_never_assigns_points_even_with_a_sibling_match()
+    {
+        var epicKey = IssueKey.Parse("XD-1");
+        var pastWork = new FakePastWorkProvider(
+            new FlowSample { Key = IssueKey.Parse("XD-10"), Summary = "Sibling", CycleTime = TimeSpan.FromHours(12) });
+        var service = NewService(new BacklogRefinementSuggester(pastWork), points: new CycleTimePointEstimator());
+        var started = await service.StartAsync("Export the monthly report", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered"],
+            ParentKey = epicKey.Value,
+        });
+
+        var result = await service.FinalizeAsync(key); // estimatesMode defaults to false
+
+        Assert.Null(result.Story!.Points);
+    }
+
+    [Fact]
     public async Task Status_is_null_before_start_and_present_after()
     {
         var service = NewService();
@@ -351,6 +466,10 @@ public class RefinementServiceTests : IDisposable
     {
         public Task<IReadOnlyList<RefinementSuggestion>> SuggestAsync(
             RefinementDraft draft, string? focus = null, int maxResults = 8, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No token configured.");
+
+        public Task<GroundingResult> FindGroundingAsync(
+            RefinementDraft draft, string? focus = null, int maxResults = 10, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("No token configured.");
     }
 }

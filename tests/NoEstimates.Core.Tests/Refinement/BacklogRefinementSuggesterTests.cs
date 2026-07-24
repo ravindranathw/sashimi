@@ -94,4 +94,75 @@ public class BacklogRefinementSuggesterTests
         Assert.Single(suggestions);
         Assert.Equal("XD-2", suggestions[0].SourceKey);
     }
+
+    [Fact]
+    public async Task Grounding_prefers_completed_siblings_under_the_known_parent_epic()
+    {
+        var epicKey = IssueKey.Parse("XD-1");
+        var provider = new FakePastWorkProvider(criteria => criteria.ParentKey == epicKey
+            ? [Sample("XD-10", "Sibling story under the epic", 0.4)]
+            : [Sample("XD-99", "Unrelated backlog match", 0.9)]);
+        var suggester = new BacklogRefinementSuggester(provider);
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Origin = RefinementOrigin.Existing,
+            Key = IssueKey.Parse("XD-996"),
+            Title = "Export monthly report",
+            ParentKey = epicKey,
+        };
+
+        var grounding = await suggester.FindGroundingAsync(draft);
+
+        Assert.True(grounding.FromSibling);
+        var only = Assert.Single(grounding.Samples);
+        Assert.Equal("XD-10", only.Key.Value);
+    }
+
+    [Fact]
+    public async Task Grounding_falls_back_to_whole_backlog_when_the_epic_has_no_resolved_siblings_yet()
+    {
+        var epicKey = IssueKey.Parse("XD-1");
+        var provider = new FakePastWorkProvider(criteria => criteria.ParentKey == epicKey
+            ? [] // no completed siblings under this epic yet
+            : [Sample("XD-99", "Whole-backlog match", 0.6)]);
+        var suggester = new BacklogRefinementSuggester(provider);
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Origin = RefinementOrigin.Existing,
+            Key = IssueKey.Parse("XD-996"),
+            Title = "Export monthly report",
+            ParentKey = epicKey,
+        };
+
+        var grounding = await suggester.FindGroundingAsync(draft);
+
+        Assert.False(grounding.FromSibling);
+        var only = Assert.Single(grounding.Samples);
+        Assert.Equal("XD-99", only.Key.Value);
+        // Both the sibling-scoped probe and the whole-backlog fallback ran.
+        Assert.Equal(2, provider.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Grounding_goes_straight_to_the_whole_backlog_when_no_parent_epic_is_known()
+    {
+        var provider = new FakePastWorkProvider(Sample("XD-99", "Whole-backlog match", 0.6));
+        var suggester = new BacklogRefinementSuggester(provider);
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Origin = RefinementOrigin.Existing,
+            Key = IssueKey.Parse("XD-996"),
+            Title = "Export monthly report",
+        };
+
+        var grounding = await suggester.FindGroundingAsync(draft);
+
+        Assert.False(grounding.FromSibling);
+        Assert.Single(grounding.Samples);
+        // No sibling scope known, so exactly one query ran — no wasted lookup.
+        Assert.Single(provider.Calls);
+    }
 }

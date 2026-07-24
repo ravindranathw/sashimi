@@ -92,6 +92,12 @@ public sealed record RefinementDraft
 
     // --- Story-specific -----------------------------------------------------------------------
 
+    /// <summary>The parent epic this story belongs to, if any. Auto-detected from the tracker's
+    /// Parent/Epic Link field when refining an existing ticket; otherwise supplied by the human via
+    /// a patch once asked (see <see cref="RefinementReadiness"/>). Null is fine — refinement then
+    /// falls back to searching the whole backlog for similar work, same as before this existed.</summary>
+    public IssueKey? ParentKey { get; init; }
+
     /// <summary>The role in "As a &lt;role&gt;".</summary>
     public string? AsA { get; init; }
 

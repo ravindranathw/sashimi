@@ -57,6 +57,12 @@ public static class RefinePrompts
           excluded (`nonGoals`) → constraints → labels/components.
         - STORY field order: role (`asA`) → capability (`iWant`) → benefit (`soThat`) → acceptance criteria
           (`acceptanceCriteria`) → edge cases.
+        - STORY parent epic: usually already auto-detected from the tracker's Parent/Epic Link field when
+          starting from an existing key — check `warnings` for "No parent epic on record" before asking.
+          Only if that warning shows up, ask the human whether this story belongs to an epic; if they name
+          one, record it with `refine(action:'apply', key:'<KEY>', parentKey:'<EPIC-KEY>')`. If they don't
+          know or there isn't one, do nothing — refinement falls back to searching the whole backlog for
+          similar work, same as if this feature didn't exist.
         - Keep asking even after every field is technically filled in if an answer is thin. A coding agent
           needs to know WHERE the work happens and WHAT already exists, not just a grammatically complete
           story.
@@ -65,7 +71,9 @@ public static class RefinePrompts
         nothing). Call: refine(action:'suggest', key:'<KEY>')
         This returns what SIMILAR PAST WORK in the backlog actually needed. Offer these to the user as
         options to accept, edit, or reject — attribute them, e.g. "comparable work included …". This keeps
-        scope grounded in reality instead of guessed.
+        scope grounded in reality instead of guessed. For a story with a known parent epic, these are drawn
+        from that epic's own already-completed sibling stories first, and only fall back to the whole
+        backlog when none exist yet.
 
         STEP 5 — Track any question that comes back unanswered ("not sure", "ask the tech lead", nothing
         found in the repo). Do NOT drop it — record it:
@@ -86,10 +94,11 @@ public static class RefinePrompts
           This hands the epic to the planning pipeline. If you already recorded repos in STEP 2, reuse them
           at noestimates_record_repos instead of asking again. Then continue with the noestimates_* tools
           per the noestimates_workflow_guide prompt — that is where stories get sliced and forecast.
-        - STORY: refine(action:'finalize', key:'<KEY>')
+        - STORY: refine(action:'finalize', key:'<KEY>', estimatesMode:true|false)
           This completes the story. Deliberately no slicing, no forecast, no implementation plan — that is
           for the coding agent that picks this story up next, using the repos and open questions you
-          recorded.
+          recorded. With estimatesMode:true, a 1-3 point estimate is assigned automatically when backlog
+          history exists (never hours) — no extra step needed.
         - If the user wants to finalize anyway while `ready` is false (e.g. they genuinely don't know the
           repo yet): refine(action:'finalize', key:'<KEY>', force:true)
           Before doing this: say out loud what is still missing, and make sure anything unresolved is

@@ -34,10 +34,32 @@ public class JiraRovoTests
         var ticket = await tracker.GetTicketAsync(IssueKey.Parse("PROJ-7"));
 
         Assert.Equal("Add login", ticket.Summary);
+        Assert.Null(ticket.ParentKey);
         var call = Assert.Single(client.Calls);
         Assert.Equal("getJiraIssue", call.Tool);
         Assert.Equal("PROJ-7", call.Args["issueIdOrKey"]);
         Assert.Equal("cloud-1", call.Args["cloudId"]);
+    }
+
+    [Fact]
+    public async Task IssueTracker_reads_the_parent_epic_link_when_present()
+    {
+        var json = """
+        {
+          "key": "PROJ-7",
+          "fields": {
+            "summary": "Add login",
+            "status": { "name": "Done", "statusCategory": { "name": "Done" } },
+            "parent": { "key": "PROJ-1" }
+          }
+        }
+        """;
+        var client = new FakeRovoClient("getJiraIssue", "searchJiraIssuesUsingJql").RespondsTo("getJiraIssue", json);
+        var tracker = new JiraRovoIssueTracker(new JiraRovoGateway(client, new RovoConnectionOptions()));
+
+        var ticket = await tracker.GetTicketAsync(IssueKey.Parse("PROJ-7"));
+
+        Assert.Equal("PROJ-1", ticket.ParentKey?.Value);
     }
 
     [Fact]

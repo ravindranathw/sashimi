@@ -34,6 +34,11 @@ public sealed record DraftPatch
     public IReadOnlyList<string>? Constraints { get; init; }
 
     // Story
+
+    /// <summary>The parent epic issue key, when the human supplies one (e.g. it wasn't on the
+    /// tracker ticket, or this is a brand-new draft). Parsed with <see cref="IssueKey.Parse"/>.</summary>
+    public string? ParentKey { get; init; }
+
     public string? AsA { get; init; }
 
     public string? IWant { get; init; }
@@ -62,6 +67,7 @@ public sealed record DraftPatch
             Scope = Scope ?? draft.Scope,
             NonGoals = NonGoals ?? draft.NonGoals,
             Constraints = Constraints ?? draft.Constraints,
+            ParentKey = ParentKey is { Length: > 0 } pk ? IssueKey.Parse(pk) : draft.ParentKey,
             AsA = AsA ?? draft.AsA,
             IWant = IWant ?? draft.IWant,
             SoThat = SoThat ?? draft.SoThat,

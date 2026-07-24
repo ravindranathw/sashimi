@@ -10,6 +10,10 @@ namespace NoEstimates.Core.Refinement;
 /// matches into suggestions the user can adopt. For brand-new (<see cref="RefinementOrigin.New"/>)
 /// drafts the search is <b>not</b> scoped to the synthetic <c>DRAFT</c> project — that would match
 /// nothing — so it searches the whole backlog; existing items stay scoped to their real project.
+///
+/// For a story with a known <see cref="RefinementDraft.ParentKey"/>, an already-completed sibling under
+/// the very same epic is a far stronger signal than a textually-similar ticket from anywhere else in the
+/// backlog — so that scope is tried first, and the whole-backlog search only runs when it comes up empty.
 /// </summary>
 public sealed class BacklogRefinementSuggester : IRefinementSuggester
 {
@@ -26,6 +30,24 @@ public sealed class BacklogRefinementSuggester : IRefinementSuggester
     {
         ArgumentNullException.ThrowIfNull(draft);
 
+        var grounding = await FindGroundingAsync(draft, focus, Math.Max(maxResults, 10), cancellationToken)
+            .ConfigureAwait(false);
+
+        return grounding.Samples
+            .Where(s => s.Key != draft.Key)
+            .Select(ToSuggestion)
+            .Take(maxResults)
+            .ToList();
+    }
+
+    public async Task<GroundingResult> FindGroundingAsync(
+        RefinementDraft draft,
+        string? focus = null,
+        int maxResults = 10,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
         var probe = new Ticket
         {
             Key = draft.Key,
@@ -35,19 +57,25 @@ public sealed class BacklogRefinementSuggester : IRefinementSuggester
         };
 
         var focusTerms = SplitTerms(focus);
-        var criteria = SimilarityCriteriaFactory.FromTicket(probe, focusTerms, maxResults: Math.Max(maxResults, 10)) with
+        var criteria = SimilarityCriteriaFactory.FromTicket(probe, focusTerms, maxResults: maxResults) with
         {
             // Don't scope a brand-new draft to its synthetic DRAFT project — search the whole backlog.
             ProjectKey = draft.Origin == RefinementOrigin.Existing ? draft.Key.ProjectKey : null,
         };
 
-        var samples = await _pastWork.FindSimilarWorkAsync(criteria, cancellationToken).ConfigureAwait(false);
+        if (draft.Kind == RefinementKind.Story && draft.ParentKey is { } parentKey)
+        {
+            var siblings = await _pastWork
+                .FindSimilarWorkAsync(criteria with { ParentKey = parentKey }, cancellationToken)
+                .ConfigureAwait(false);
+            if (siblings.Count > 0)
+            {
+                return new GroundingResult { Samples = siblings, FromSibling = true };
+            }
+        }
 
-        return samples
-            .Where(s => s.Key != draft.Key)
-            .Select(ToSuggestion)
-            .Take(maxResults)
-            .ToList();
+        var samples = await _pastWork.FindSimilarWorkAsync(criteria, cancellationToken).ConfigureAwait(false);
+        return new GroundingResult { Samples = samples, FromSibling = false };
     }
 
     private static RefinementSuggestion ToSuggestion(FlowSample sample) => new()

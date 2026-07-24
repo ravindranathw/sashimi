@@ -1,4 +1,5 @@
 using NoEstimates.Core.Domain;
+using NoEstimates.Core.Forecasting;
 using NoEstimates.Core.Ticketing;
 using NoEstimates.Core.Ticketing.Excel;
 using NoEstimates.Core.Workflow;
@@ -20,6 +21,7 @@ public sealed class RefinementService
     private readonly IAuthoredBacklogWriter? _authored;
     private readonly IClock _clock;
     private readonly IStoryStore? _stories;
+    private readonly CycleTimePointEstimator? _points;
 
     public RefinementService(
         IRefinementStore store,
@@ -29,7 +31,8 @@ public sealed class RefinementService
         IWorkflowEngine engine,
         IAuthoredBacklogWriter? authoredBacklog = null,
         IClock? clock = null,
-        IStoryStore? stories = null)
+        IStoryStore? stories = null,
+        CycleTimePointEstimator? points = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _suggester = suggester ?? throw new ArgumentNullException(nameof(suggester));
@@ -39,6 +42,7 @@ public sealed class RefinementService
         _authored = authoredBacklog;
         _clock = clock ?? SystemClock.Instance;
         _stories = stories;
+        _points = points;
     }
 
     /// <summary>
@@ -159,6 +163,20 @@ public sealed class RefinementService
         var storyDocument = RefinementMaterializer.ComposeStoryDocument(draft);
         var story = RefinementMaterializer.ToStory(draft);
 
+        if (estimatesMode && _points is not null)
+        {
+            var grounding = await SafeGroundingAsync(draft, cancellationToken).ConfigureAwait(false);
+            if (grounding.Samples.Count > 0)
+            {
+                // A completed sibling under the same epic is the strongest possible signal — use its own
+                // cycle time directly rather than blending it into a median with less-relevant matches.
+                var points = grounding.FromSibling && grounding.Samples[0].CycleTime is { } cycleTime
+                    ? _points.PointsFromDays(cycleTime.TotalDays)
+                    : _points.EstimateStoryPoints(story, grounding.Samples);
+                story = story with { Points = points, GroundedIn = StoryGrounding.SimilarWork };
+            }
+        }
+
         // The refine session's own story.md is the interview scratch-space mirror. The story is also
         // promoted to its own canonical stories/<key>/ location — the standalone-story counterpart to how
         // a finalized epic gets promoted into epics/<key>/epic.json — so it never has to share a folder
@@ -178,6 +196,7 @@ public sealed class RefinementService
             Created = _clock.UtcNow,
             Labels = draft.Labels,
             Components = draft.Components,
+            Parent = draft.ParentKey,
         }, cancellationToken).ConfigureAwait(false);
 
         return new FinalizeResult
@@ -231,6 +250,7 @@ public sealed class RefinementService
         Description = ticket.Description,
         Labels = ticket.Labels.ToList(),
         Components = ticket.Components.ToList(),
+        ParentKey = ticket.ParentKey,
     };
 
     private async Task AppendAuthoredAsync(AuthoredItem item, CancellationToken cancellationToken)
@@ -264,6 +284,28 @@ public sealed class RefinementService
         catch (HttpRequestException)
         {
             return []; // Rovo unreachable
+        }
+    }
+
+    /// <summary>Grounding is additive, same as <see cref="SafeSuggestAsync"/>: degrade to "no history",
+    /// never fail the finalize over a missing backlog/token.</summary>
+    private async Task<GroundingResult> SafeGroundingAsync(RefinementDraft draft, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _suggester.FindGroundingAsync(draft, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (BacklogException)
+        {
+            return new GroundingResult { Samples = [], FromSibling = false };
+        }
+        catch (InvalidOperationException)
+        {
+            return new GroundingResult { Samples = [], FromSibling = false };
+        }
+        catch (HttpRequestException)
+        {
+            return new GroundingResult { Samples = [], FromSibling = false };
         }
     }
 

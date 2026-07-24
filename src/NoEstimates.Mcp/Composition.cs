@@ -88,6 +88,7 @@ public static class Composition
             var combined = new CompositePastWorkProvider(sp.GetRequiredService<IPastWorkProvider>(), authored);
             return new BacklogRefinementSuggester(combined);
         });
+        services.AddSingleton<CycleTimePointEstimator>();
         services.AddSingleton(sp => new RefinementService(
             sp.GetRequiredService<IRefinementStore>(),
             sp.GetRequiredService<IRefinementSuggester>(),
@@ -96,14 +97,14 @@ public static class Composition
             sp.GetRequiredService<IWorkflowEngine>(),
             sp.GetRequiredService<IAuthoredBacklogWriter>(),
             sp.GetRequiredService<IClock>(),
-            sp.GetRequiredService<IStoryStore>()));
+            sp.GetRequiredService<IStoryStore>(),
+            sp.GetRequiredService<CycleTimePointEstimator>()));
 
         // Planning + forecasting.
         services.AddSingleton<IPlanningService, PlanningService>();
         services.AddSingleton<IForecaster>(_ => new MonteCarloForecaster(new SystemRandomSource()));
         services.AddSingleton(_ => new ReconciledForecaster(new SystemRandomSource()));
         services.AddSingleton(_ => new SprintCutLineForecaster(new SystemRandomSource()));
-        services.AddSingleton<CycleTimePointEstimator>();
         // Reference-class provider is resolved optionally (GetService): present in Excel mode, absent for Rovo.
         // When absent the reconciler forecasts bottom-up only (no outside view to fold in).
         services.AddSingleton<IForecastService>(sp => new ForecastService(

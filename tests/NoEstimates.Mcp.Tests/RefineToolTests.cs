@@ -160,5 +160,9 @@ public class RefineToolTests : IDisposable
         public Task<IReadOnlyList<RefinementSuggestion>> SuggestAsync(
             RefinementDraft draft, string? focus = null, int maxResults = 8, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<RefinementSuggestion>>([]);
+
+        public Task<GroundingResult> FindGroundingAsync(
+            RefinementDraft draft, string? focus = null, int maxResults = 10, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new GroundingResult { Samples = [], FromSibling = false });
     }
 }

@@ -1,3 +1,5 @@
+using NoEstimates.Core.Domain;
+
 namespace NoEstimates.Core.Ticketing;
 
 /// <summary>
@@ -7,6 +9,10 @@ namespace NoEstimates.Core.Ticketing;
 public sealed record SimilarityCriteria
 {
     public string? ProjectKey { get; init; }
+
+    /// <summary>When set, only consider candidates that are children of this issue (siblings under
+    /// the same epic) — a stronger signal than free-text similarity alone.</summary>
+    public IssueKey? ParentKey { get; init; }
 
     /// <summary>Free-text terms drawn from the target's summary/description.</summary>
     public IReadOnlyList<string> Terms { get; init; } = [];

@@ -22,6 +22,14 @@ public class ExcelBacklogTests
         Assert.Equal(
             ["PROJ-2", "PROJ-3"],
             epic.Children.Select(c => c.Value));
+        Assert.Null(epic.ParentKey);
+
+        var cartPage = backlog.GetTicket(IssueKey.Parse("PROJ-2"));
+        Assert.Equal("PROJ-1", cartPage.ParentKey?.Value);
+
+        // "PROJ-1 Checkout epic" — a parent cell with a trailing summary — still resolves to the key.
+        var payment = backlog.GetTicket(IssueKey.Parse("PROJ-3"));
+        Assert.Equal("PROJ-1", payment.ParentKey?.Value);
     }
 
     [Fact]

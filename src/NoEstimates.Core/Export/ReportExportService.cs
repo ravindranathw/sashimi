@@ -8,7 +8,7 @@ namespace NoEstimates.Core.Export;
 /// </summary>
 public sealed class ReportExportService
 {
-    private readonly IReadOnlyDictionary<ReportFormat, IReportExporter> _exporters;
+    private readonly Dictionary<ReportFormat, IReportExporter> _exporters;
 
     public ReportExportService(IEnumerable<IReportExporter> exporters)
     {
@@ -56,5 +56,31 @@ public sealed class ReportExportService
     {
         var exporter = Resolve(format);
         return Path.Combine(stateRoot, "epics", state.EpicKey.Value, "exports", $"plan.{exporter.FileExtension}");
+    }
+
+    /// <summary>
+    /// Resolves an export target for callers whose <paramref name="path"/> may not be trustworthy (e.g. an
+    /// MCP tool argument that an agent could be steered into supplying via injected ticket content). Unlike
+    /// <see cref="DefaultPath"/>, a caller-supplied path is always treated as relative to
+    /// <paramref name="stateRoot"/> and rejected if it resolves outside it, so this can never be used to
+    /// write to an arbitrary location on disk.
+    /// </summary>
+    public string ResolveConfinedPath(string stateRoot, string? path, EpicState state, ReportFormat format)
+    {
+        if (path is null)
+        {
+            return DefaultPath(stateRoot, state, format);
+        }
+
+        var root = Path.GetFullPath(stateRoot);
+        var candidate = Path.GetFullPath(Path.Combine(root, path));
+        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+
+        if (!candidate.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"Export path '{path}' must resolve within the state root.", nameof(path));
+        }
+
+        return candidate;
     }
 }

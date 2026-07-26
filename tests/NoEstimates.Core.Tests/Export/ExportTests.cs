@@ -151,6 +151,51 @@ public class ExportTests
         }
     }
 
+    [Fact]
+    public void ResolveConfinedPath_defaults_when_no_path_given()
+    {
+        var service = ReportExportService.CreateDefault();
+        var root = Path.Combine(Path.GetTempPath(), "noestimates-tests", Guid.NewGuid().ToString("N"));
+
+        var resolved = service.ResolveConfinedPath(root, path: null, RichState(), ReportFormat.Markdown);
+
+        Assert.Equal(service.DefaultPath(root, RichState(), ReportFormat.Markdown), resolved);
+    }
+
+    [Fact]
+    public void ResolveConfinedPath_allows_relative_path_within_root()
+    {
+        var service = ReportExportService.CreateDefault();
+        var root = Path.Combine(Path.GetTempPath(), "noestimates-tests", Guid.NewGuid().ToString("N"));
+
+        var resolved = service.ResolveConfinedPath(root, "custom/plan.md", RichState(), ReportFormat.Markdown);
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(root, "custom", "plan.md")), resolved);
+    }
+
+    [Theory]
+    [InlineData("../../../windows/win.ini")]
+    [InlineData("..\\..\\escape.md")]
+    public void ResolveConfinedPath_rejects_traversal_outside_root(string maliciousPath)
+    {
+        var service = ReportExportService.CreateDefault();
+        var root = Path.Combine(Path.GetTempPath(), "noestimates-tests", Guid.NewGuid().ToString("N"));
+
+        Assert.Throws<ArgumentException>(
+            () => service.ResolveConfinedPath(root, maliciousPath, RichState(), ReportFormat.Markdown));
+    }
+
+    [Fact]
+    public void ResolveConfinedPath_rejects_absolute_path_outside_root()
+    {
+        var service = ReportExportService.CreateDefault();
+        var root = Path.Combine(Path.GetTempPath(), "noestimates-tests", Guid.NewGuid().ToString("N"));
+        var outsideAbsolutePath = Path.Combine(Path.GetTempPath(), "noestimates-tests-outside", "plan.md");
+
+        Assert.Throws<ArgumentException>(
+            () => service.ResolveConfinedPath(root, outsideAbsolutePath, RichState(), ReportFormat.Markdown));
+    }
+
     private static async Task<string> RenderTextAsync(ReportFormat format)
     {
         var exporter = ReportExportService.CreateDefault().Resolve(format);

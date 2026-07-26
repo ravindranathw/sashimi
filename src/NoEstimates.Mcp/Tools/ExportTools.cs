@@ -19,12 +19,13 @@ public static class ExportTools
         ServerOptions options,
         string issueKey,
         [Description("'md', 'txt', 'docx', or 'xlsx'.")] string format,
-        [Description("Optional output path; defaults to <stateRoot>/epics/KEY/exports/plan.<ext>.")] string? path = null,
+        [Description("Optional output path, relative to the state root; defaults to epics/KEY/exports/plan.<ext>. " +
+                     "Must resolve within the state root.")] string? path = null,
         CancellationToken cancellationToken = default)
     {
         var state = await engine.ResumeAsync(IssueKey.Parse(issueKey), cancellationToken).ConfigureAwait(false);
         var reportFormat = ParseFormat(format);
-        var target = path ?? exporter.DefaultPath(options.StateRoot, state, reportFormat);
+        var target = exporter.ResolveConfinedPath(options.StateRoot, path, state, reportFormat);
         var written = await exporter.ExportToFileAsync(state, reportFormat, target, cancellationToken)
             .ConfigureAwait(false);
         return new { path = written, format = reportFormat.ToString() };

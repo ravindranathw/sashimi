@@ -180,7 +180,7 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | `ATLASSIAN_API_TOKEN` | — | Bearer token (api_token mode). Never logged or persisted to state. |
 | `ATLASSIAN_USER_EMAIL` | — | Optional, for some endpoints. |
 
-Secrets are never logged (redacted in errors), sent over HTTPS only, and stored at rest via `ISecretStore` (Windows DPAPI; file fallback). Tokens are never written to the state folder. Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
+`ATLASSIAN_API_TOKEN` is read once at startup and held in memory only — it is never written to disk or the state folder, and every Rovo request sends it over HTTPS only. OAuth mode delegates the token dance entirely to the external `mcp-remote` proxy. (The `ISecretStore`/DPAPI at-rest storage and `SecretRedactor` log-redaction classes exist in `NoEstimates.Core.Auth` but aren't wired into the running server yet — see that namespace if you're enabling them.) Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
 
 ### Install as a tool (use from any repo)
 

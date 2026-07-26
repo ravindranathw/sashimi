@@ -248,6 +248,39 @@ public sealed record ReconciliationView
     public string Summary { get; init; } = "";
 }
 
+/// <summary>
+/// A single ticket fetched for use as an explicit reference (see noestimates_get_reference_ticket) —
+/// distinct from <see cref="StateView"/>, which projects an in-progress planning run.
+/// </summary>
+public sealed record TicketView
+{
+    public required string Key { get; init; }
+
+    public required string Summary { get; init; }
+
+    /// <summary>Full description text; acceptance criteria is typically embedded here as prose.</summary>
+    public string? Description { get; init; }
+
+    public string Status { get; init; } = "";
+
+    public bool IsResolved { get; init; }
+
+    public IReadOnlyList<string> Labels { get; init; } = [];
+
+    public IReadOnlyList<string> Components { get; init; } = [];
+
+    public static TicketView FromTicket(Ticket t) => new()
+    {
+        Key = t.Key.Value,
+        Summary = t.Summary,
+        Description = t.Description,
+        Status = t.Status,
+        IsResolved = t.IsResolved,
+        Labels = t.Labels,
+        Components = t.Components,
+    };
+}
+
 public sealed record SprintCutLineView
 {
     public int SprintLengthWeeks { get; init; }

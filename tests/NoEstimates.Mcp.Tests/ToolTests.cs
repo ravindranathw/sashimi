@@ -45,6 +45,17 @@ public class ToolTests : IDisposable
     public async Task Status_is_null_before_begin() =>
         Assert.Null(await LifecycleTools.StatusAsync(_engine, "ZZ-9"));
 
+    [Fact]
+    public async Task GetReferenceTicket_returns_the_fetched_ticket_directly()
+    {
+        var tracker = new FakeTracker();
+
+        var view = await PlanningTools.GetReferenceTicketAsync(tracker, "PROJ-1");
+
+        Assert.Equal("PROJ-1", view.Key);
+        Assert.Equal("Test epic", view.Summary);
+    }
+
     private sealed class FakeTracker : IIssueTracker
     {
         public Task<Ticket> GetTicketAsync(IssueKey key, CancellationToken cancellationToken = default) =>

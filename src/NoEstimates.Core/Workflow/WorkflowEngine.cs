@@ -55,7 +55,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
             ContextGaps = contextGaps,
             CreatedAt = now,
             UpdatedAt = now,
-            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched, contextQuality, openQuestionCount: 0),
+            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched, estimatesMode, contextQuality, openQuestionCount: 0),
         };
 
         await _store.SaveAsync(state, cancellationToken).ConfigureAwait(false);
@@ -97,7 +97,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
             ContextGaps = contextGaps,
             CreatedAt = now,
             UpdatedAt = now,
-            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched, contextQuality, openQuestionCount: 0),
+            NextAction = WorkflowTransitions.NextAction(Phase.IssueFetched, estimatesMode, contextQuality, openQuestionCount: 0),
         };
 
         await _store.SaveAsync(state, cancellationToken).ConfigureAwait(false);
@@ -142,7 +142,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         };
         mutated = mutated with
         {
-            NextAction = WorkflowTransitions.NextAction(target, mutated.ContextQuality, mutated.Questions.Count),
+            NextAction = WorkflowTransitions.NextAction(target, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);
@@ -169,7 +169,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         };
         mutated = mutated with
         {
-            NextAction = WorkflowTransitions.NextAction(current.Phase, mutated.ContextQuality, mutated.Questions.Count),
+            NextAction = WorkflowTransitions.NextAction(current.Phase, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);
@@ -205,7 +205,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         };
         mutated = mutated with
         {
-            NextAction = WorkflowTransitions.NextAction(newPhase, mutated.ContextQuality, mutated.Questions.Count),
+            NextAction = WorkflowTransitions.NextAction(newPhase, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);

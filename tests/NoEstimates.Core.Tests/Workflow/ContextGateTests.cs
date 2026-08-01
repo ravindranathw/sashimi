@@ -30,7 +30,7 @@ public class ContextGateTests : IDisposable
     [Fact]
     public void Poor_context_before_slicing_steers_to_open_questions()
     {
-        var action = WorkflowTransitions.NextAction(Phase.ReposRecorded, ContextQuality.Poor, openQuestionCount: 0);
+        var action = WorkflowTransitions.NextAction(Phase.ReposRecorded, estimatesMode: false, ContextQuality.Poor, openQuestionCount: 0);
 
         Assert.Contains("noestimates_record_open_question", action, StringComparison.Ordinal);
     }
@@ -38,7 +38,7 @@ public class ContextGateTests : IDisposable
     [Fact]
     public void Nudge_stops_once_a_question_is_recorded()
     {
-        var action = WorkflowTransitions.NextAction(Phase.ReposRecorded, ContextQuality.Poor, openQuestionCount: 1);
+        var action = WorkflowTransitions.NextAction(Phase.ReposRecorded, estimatesMode: false, ContextQuality.Poor, openQuestionCount: 1);
 
         Assert.Equal(WorkflowTransitions.NextAction(Phase.ReposRecorded), action);
     }
@@ -46,7 +46,7 @@ public class ContextGateTests : IDisposable
     [Fact]
     public void Adequate_context_gets_plain_guidance()
     {
-        var action = WorkflowTransitions.NextAction(Phase.IssueFetched, ContextQuality.Adequate, openQuestionCount: 0);
+        var action = WorkflowTransitions.NextAction(Phase.IssueFetched, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0);
 
         Assert.Equal(WorkflowTransitions.NextAction(Phase.IssueFetched), action);
     }
@@ -54,7 +54,7 @@ public class ContextGateTests : IDisposable
     [Fact]
     public void Nudge_does_not_apply_after_stories_exist()
     {
-        var action = WorkflowTransitions.NextAction(Phase.StoriesProposed, ContextQuality.Poor, openQuestionCount: 0);
+        var action = WorkflowTransitions.NextAction(Phase.StoriesProposed, estimatesMode: false, ContextQuality.Poor, openQuestionCount: 0);
 
         Assert.Equal(WorkflowTransitions.NextAction(Phase.StoriesProposed), action);
     }

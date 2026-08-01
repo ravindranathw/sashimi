@@ -56,4 +56,22 @@ public class WorkflowTransitionsTests
             Assert.False(string.IsNullOrWhiteSpace(WorkflowTransitions.NextAction(phase)));
         }
     }
+
+    [Fact]
+    public void Forecasted_next_action_tells_the_host_to_estimate_when_mode_is_on()
+    {
+        var action = WorkflowTransitions.NextAction(Phase.Forecasted, estimatesMode: true);
+
+        Assert.Contains("noestimates_estimate_points", action, StringComparison.Ordinal);
+        Assert.DoesNotContain("Optionally", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Forecasted_next_action_tells_the_host_to_skip_estimating_when_mode_is_off()
+    {
+        var action = WorkflowTransitions.NextAction(Phase.Forecasted, estimatesMode: false);
+
+        Assert.Contains("noestimates_export", action, StringComparison.Ordinal);
+        Assert.DoesNotContain("noestimates_estimate_points is required", action, StringComparison.Ordinal);
+    }
 }

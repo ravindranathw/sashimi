@@ -43,9 +43,14 @@ public static class WorkflowPrompts
            questions are resolved.
         9. noestimates_forecast — produce the probabilistic forecast. See the noestimates_forecast_explainer
            prompt for exactly how to check data sufficiency and present the range.
-        10. noestimates_estimate_points — ONLY if estimates mode is on. 1-3 points per story, never hours.
-            If the run was begun without estimates mode, turn it on any time with
-            noestimates_set_estimates_mode(enabled:true) — no restart needed — then run this step.
+        10. noestimates_estimate_points — run it if estimates mode is on, skip it if not. Do not decide this
+            from memory of what the user said earlier in the conversation — the epic's `estimatesMode` flag
+            (visible on every tool response, and spelled out verbatim in `nextAction` at the Forecasted
+            phase) is the single source of truth, set once at noestimates_begin and only ever changed by an
+            explicit noestimates_set_estimates_mode call. Read that flag and follow it; if the run was begun
+            without estimates mode but the user wants it, turn it on with
+            noestimates_set_estimates_mode(enabled:true) — no restart needed — then run this step. 1-3
+            points per story, never hours.
         11. noestimates_export — write the finished plan to md/txt/docx/xlsx.
 
         REPOS (step 4) — ask the user, do not guess:

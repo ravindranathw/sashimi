@@ -42,7 +42,16 @@ public static class WorkflowTransitions
         Forward.TryGetValue(from, out var next) ? next : [];
 
     /// <summary>Short guidance describing what the host agent should do next from a given phase.</summary>
-    public static string NextAction(Phase phase) => phase switch
+    /// <remarks>
+    /// <paramref name="estimatesMode"/> only affects the <see cref="Phase.Forecasted"/> message. It must
+    /// read the epic's persisted <see cref="Persistence.EpicState.EstimatesMode"/> flag — set once, at
+    /// noestimates_begin, or via noestimates_set_estimates_mode — rather than be phrased as a soft
+    /// "optionally" suggestion. A vague "optional" nudge left the host agent free to skip
+    /// noestimates_estimate_points from momentary judgment alone, even on runs where the user had
+    /// explicitly asked for estimates mode earlier in the conversation. Branching on the stored flag makes
+    /// the decision the tool's, not something the host has to remember and re-derive every turn.
+    /// </remarks>
+    public static string NextAction(Phase phase, bool estimatesMode) => phase switch
     {
         Phase.Created => "Fetch the issue with noestimates_begin.",
         Phase.IssueFetched => "Assess complexity with noestimates_assess_complexity.",
@@ -55,12 +64,22 @@ public static class WorkflowTransitions
         Phase.AcceptanceCriteriaDrafted => "Run the three-amigos review (noestimates_refine_story / noestimates_verify_criterion).",
         Phase.InThreeAmigosReview => "Refine until satisfied, then accept stories with noestimates_accept_story.",
         Phase.StoriesAccepted => "Produce the empirical forecast with noestimates_forecast.",
-        Phase.Forecasted => "Optionally assign points (noestimates_estimate_points) or export with noestimates_export.",
+        Phase.Forecasted => estimatesMode
+            ? "Estimates mode is ON for this epic — assign points now with noestimates_estimate_points " +
+              "before exporting. Do not skip this: the user opted into estimates mode, so it is required " +
+              "here, not optional."
+            : "Estimates mode is OFF for this epic — export directly with noestimates_export " +
+              "(noestimates_estimate_points is unnecessary; skip it unless the user turns estimates mode on " +
+              "with noestimates_set_estimates_mode).",
         Phase.PointsEstimated => "Export the plan with noestimates_export.",
         Phase.Exported => "Planning is ready; mark complete or refine any step.",
         Phase.Completed => "Planning complete. Re-run any step with refresh to update.",
         _ => "Unknown phase.",
     };
+
+    /// <summary>Back-compat overload for callers that have no epic state to read a mode from (e.g. the
+    /// invalid-transition error path, which only knows the phase).</summary>
+    public static string NextAction(Phase phase) => NextAction(phase, estimatesMode: false);
 
     /// <summary>
     /// Context-aware guidance: before stories exist, a ticket flagged <see cref="ContextQuality.Poor"/>
@@ -68,9 +87,9 @@ public static class WorkflowTransitions
     /// The nudge stops once at least one question has been recorded — from there the normal
     /// answer/relay flow (and the accept-blocks-on-unresolved-questions rule) takes over.
     /// </summary>
-    public static string NextAction(Phase phase, ContextQuality contextQuality, int openQuestionCount)
+    public static string NextAction(Phase phase, bool estimatesMode, ContextQuality contextQuality, int openQuestionCount)
     {
-        var baseAction = NextAction(phase);
+        var baseAction = NextAction(phase, estimatesMode);
         var preSlicing = phase is >= Phase.IssueFetched and <= Phase.ReposRecorded;
         if (preSlicing && contextQuality == ContextQuality.Poor && openQuestionCount == 0)
         {

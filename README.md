@@ -1,5 +1,7 @@
 # no-estimates
 
+![noestimates CLI](docs/images/cli.png)
+
 A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast** — following **#NoEstimates** ( Woody Zuill, Vasco Duarte). It slices work small and consistent enough that estimation becomes unnecessary, and forecasts from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
 
 It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.csv` or `.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.

@@ -195,8 +195,6 @@ public sealed class CliRunner
 
     private static void PrintUsage(TextWriter output)
     {
-        output.WriteLine("noestimates — #NoEstimates planning over the same Core as the MCP server.");
-        output.WriteLine();
         output.WriteLine("Usage:");
         output.WriteLine("  noestimates begin <KEY> [--estimates]");
         output.WriteLine("  noestimates status <KEY>");

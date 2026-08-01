@@ -270,6 +270,12 @@ the running server process (e.g. after editing `mcp.json` by hand) without touch
 Installed via `install.ps1` (see above), `noestimates` prints a banner on startup in interactive terminals
 (suppressed automatically when output is redirected/piped, so it won't pollute scripted output).
 
+Run `noestimates` with **no arguments** in a real terminal and it drops into an interactive REPL — keep
+typing commands (`status PROJ-123`, `switch-backlog file.csv`, `restart`, …) without relaunching the
+process for each one. Type `exit` or `quit` to leave, or Ctrl+C. Scripts are unaffected: `noestimates
+status PROJ-123` (with an explicit command) or any redirected/piped invocation still runs one-shot and
+exits with a status code, exactly as before.
+
 Pass `--backlog <file.csv|file.xlsx>` to read the epic, its child stories, and similar past work from a
 **downloaded Jira backlog export** instead of a live Rovo connection — no Atlassian token required. A
 `.csv` file is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML.

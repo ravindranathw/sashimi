@@ -17,7 +17,7 @@ internal static class Banner
         }
 
         AnsiConsole.Write(
-            new FigletText("no-estimates")
+            new FigletText("#no-estimates")
                 .LeftJustified()
                 .Color(Color.SpringGreen1));
         AnsiConsole.MarkupLine("[grey]#NoEstimates — right-sized stories, empirical forecasts, never hours.[/]");

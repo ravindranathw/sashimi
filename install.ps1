@@ -154,7 +154,16 @@ try {
     if ($existingEntries -notcontains $ToolPath) {
         $newUserPath = if ($currentUserPath) { "$currentUserPath;$ToolPath" } else { $ToolPath }
         [Environment]::SetEnvironmentVariable('Path', $newUserPath, 'User')
+        # Refresh THIS session too, so the smoke test below (and anything later in this script) sees it.
+        $env:Path = "$env:Path;$ToolPath"
         Write-Host "Added $ToolPath to your User PATH." -ForegroundColor Green
+        Write-Host ""
+        Write-Host "IMPORTANT: Windows cannot push a PATH change into terminals that are already open —" -ForegroundColor Yellow
+        Write-Host "including this one. 'noestimates' will say 'not recognized' until you either:" -ForegroundColor Yellow
+        Write-Host "  (a) fully quit and relaunch your terminal app (not just a new tab/window), or" -ForegroundColor Yellow
+        Write-Host "  (b) in an ALREADY-OPEN window, run:" -ForegroundColor Yellow
+        Write-Host '      $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")' -ForegroundColor White
+        Write-Host ""
     } else {
         Write-Host "$ToolPath is already on your User PATH." -ForegroundColor DarkGray
     }
@@ -188,7 +197,17 @@ if (-not $pathAdded) {
     }
 }
 
-# --- 7. Done --------------------------------------------------------------------------------------
+# --- 7. Smoke-test the CLI by its full path — PATH may not be live in THIS session yet, so this
+#        verifies the install itself worked even if 'noestimates' isn't resolvable here yet. -----------
+Write-Host "Verifying the CLI runs..." -ForegroundColor Cyan
+& $cliExe --help *> $null
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "CLI OK." -ForegroundColor Green
+} else {
+    Fail "'$cliExe --help' exited with code $LASTEXITCODE. The install may not have completed correctly."
+}
+
+# --- 8. Done --------------------------------------------------------------------------------------
 Write-Host ""
 Write-Host "Setup complete." -ForegroundColor Green
 Write-Host "  Backlog:     $backlogDest"

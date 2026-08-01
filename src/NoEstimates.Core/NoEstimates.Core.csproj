@@ -5,6 +5,7 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 
 </Project>

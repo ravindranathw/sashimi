@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using NoEstimates.Core.Composition;
 using NoEstimates.Core.Domain;
 using NoEstimates.Core.Export;
 using NoEstimates.Core.Workflow;

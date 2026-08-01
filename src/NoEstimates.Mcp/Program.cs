@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NoEstimates.Core.Composition;
 using NoEstimates.Mcp;
 
 // no-estimates MCP server.

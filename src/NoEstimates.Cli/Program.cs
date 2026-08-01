@@ -1,9 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using NoEstimates.Core.Composition;
 using NoEstimates.Core.Export;
 using NoEstimates.Core.Forecasting;
 using NoEstimates.Core.Workflow;
 using NoEstimates.Cli;
-using NoEstimates.Mcp;
 using Spectre.Console;
 
 Banner.PrintIfInteractive();

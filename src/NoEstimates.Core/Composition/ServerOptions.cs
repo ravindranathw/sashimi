@@ -1,6 +1,6 @@
 using NoEstimates.Core.Rovo;
 
-namespace NoEstimates.Mcp;
+namespace NoEstimates.Core.Composition;
 
 /// <summary>Where tickets are read from: a live Rovo connection, or a downloaded Jira backlog export.</summary>
 public enum TicketSource
@@ -11,7 +11,9 @@ public enum TicketSource
 
 /// <summary>
 /// Server configuration read from environment variables (see README). Connectivity to Rovo is lazy, so
-/// the server starts even without a token; only Jira-reading tools require it.
+/// the server starts even without a token; only Jira-reading tools require it. Lives in Core (not the Mcp
+/// project) so NoEstimates.Cli can depend on it without pulling in Mcp's own executable output — see
+/// NoEstimates.Cli.csproj for why that matters when packing the CLI as a .NET tool.
 /// </summary>
 public sealed record ServerOptions
 {

@@ -12,6 +12,8 @@
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="1.4.0" />
     <!-- Hosting / DI -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <!-- Matches the version ModelContextProtocol.Core already pulls in transitively. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.7" />
     <!-- CLI banner/console output -->
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <!-- Secrets at rest (Windows DPAPI) -->

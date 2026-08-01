@@ -12,9 +12,9 @@ using NoEstimates.Core.Ticketing.Excel;
 using NoEstimates.Core.Ticketing.Jira;
 using NoEstimates.Core.Workflow;
 
-namespace NoEstimates.Mcp;
+namespace NoEstimates.Core.Composition;
 
-/// <summary>Wires the full Core object graph for the MCP server. Rovo connectivity is lazy.</summary>
+/// <summary>Wires the full Core object graph shared by the MCP server and the CLI. Rovo connectivity is lazy.</summary>
 public static class Composition
 {
     public static IServiceCollection AddNoEstimates(this IServiceCollection services, ServerOptions options)

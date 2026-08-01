@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using NoEstimates.Core.Composition;
 using NoEstimates.Core.Refinement;
-using NoEstimates.Mcp;
 
 namespace NoEstimates.Mcp.Tests;
 

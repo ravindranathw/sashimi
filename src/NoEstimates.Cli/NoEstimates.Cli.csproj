@@ -19,8 +19,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Core only — NOT NoEstimates.Mcp. Referencing another *executable* project drags its own apphost
+         .exe/.deps.json/.runtimeconfig.json into this project's output as if they were content, which
+         broke `dotnet tool install` for this package (it got confused about which .exe was "the" tool
+         and silently failed to place the noestimates.exe shim). ServerOptions/Composition moved to
+         NoEstimates.Core specifically so both executables can share them without this happening. -->
     <ProjectReference Include="..\NoEstimates.Core\NoEstimates.Core.csproj" />
-    <ProjectReference Include="..\NoEstimates.Mcp\NoEstimates.Mcp.csproj" />
   </ItemGroup>
 
 </Project>

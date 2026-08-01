@@ -3,10 +3,19 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>noestimates</AssemblyName>
+
+    <!-- Package as a .NET global tool so install.ps1 can install it alongside noestimates-mcp,
+         to the same tool path, giving a plain `noestimates` command. -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>noestimates</ToolCommandName>
+    <PackageId>NoEstimates.Cli</PackageId>
+    <Version>0.1.0</Version>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\nupkg</PackageOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Spectre.Console" />
   </ItemGroup>
 
   <ItemGroup>

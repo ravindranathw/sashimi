@@ -18,17 +18,20 @@ public sealed class CliRunner
     private readonly IForecastService _forecasting;
     private readonly ReportExportService _exporter;
     private readonly string _stateRoot;
+    private readonly McpConfigManager _mcpConfig;
 
     public CliRunner(
         IWorkflowEngine engine,
         IForecastService forecasting,
         ReportExportService exporter,
-        string stateRoot)
+        string stateRoot,
+        McpConfigManager? mcpConfig = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _forecasting = forecasting ?? throw new ArgumentNullException(nameof(forecasting));
         _exporter = exporter ?? throw new ArgumentNullException(nameof(exporter));
         _stateRoot = stateRoot;
+        _mcpConfig = mcpConfig ?? new McpConfigManager();
     }
 
     public async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
@@ -49,6 +52,8 @@ public sealed class CliRunner
                 "list" => await ListAsync(output),
                 "forecast" => await ForecastAsync(args, output),
                 "export" => await ExportAsync(args, output),
+                "switch-backlog" => await SwitchBacklogAsync(args, output, error),
+                "restart" => _mcpConfig.Restart(output, error),
                 _ => Unknown(args[0], error),
             };
         }
@@ -137,6 +142,18 @@ public sealed class CliRunner
         return 0;
     }
 
+    private async Task<int> SwitchBacklogAsync(string[] args, TextWriter output, TextWriter error)
+    {
+        var file = args.Skip(1).FirstOrDefault(a => !a.StartsWith('-'));
+        if (file is null)
+        {
+            error.WriteLine("error: switch-backlog requires a file path, e.g. noestimates switch-backlog C:\\exports\\jira.csv");
+            return 1;
+        }
+
+        return await _mcpConfig.SwitchBacklogAsync(file, output, error);
+    }
+
     private static int Unknown(string command, TextWriter error)
     {
         error.WriteLine($"error: unknown command '{command}'. Run with --help for usage.");
@@ -187,9 +204,14 @@ public sealed class CliRunner
         output.WriteLine("  noestimates list");
         output.WriteLine("  noestimates forecast <KEY> [--mode when|howmany] [--target <ISO date>]");
         output.WriteLine("  noestimates export <KEY> --format md|txt|docx|xlsx [--out <path>]");
+        output.WriteLine("  noestimates switch-backlog <file.csv|file.xlsx>");
+        output.WriteLine("  noestimates restart");
         output.WriteLine();
         output.WriteLine("Add --backlog <file.xlsx> to read tickets from a downloaded Jira backlog export");
         output.WriteLine("instead of a live Rovo connection (no Atlassian token required).");
+        output.WriteLine();
+        output.WriteLine("switch-backlog points the VS Code MCP server (registered by install.ps1) at a new");
+        output.WriteLine("backlog file and restarts it; restart just bounces the running server process.");
         output.WriteLine();
         output.WriteLine("Story slicing and three-amigos refinement are driven by an MCP host agent.");
     }

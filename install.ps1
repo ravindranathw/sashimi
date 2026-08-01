@@ -1,20 +1,25 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Installs the no-estimates MCP server as a .NET tool and registers it with VS Code
+    Installs the no-estimates MCP server AND CLI as .NET tools and registers the server with VS Code
     (GitHub Copilot) so you can run it from any repo without cloning or context-switching.
 
 .DESCRIPTION
-    Run once after cloning the repo. The script:
-      1. Packs the `noestimates-mcp` tool from this repo.
-      2. Asks for your Jira backlog CSV, a data directory, and a directory to install the tool into
+    Run once after cloning the repo, and again any time the codebase updates — it's safe to re-run.
+    The script:
+      1. Packs `noestimates-mcp` (the MCP server) and `noestimates` (the CLI) from this repo.
+      2. Asks for your Jira backlog CSV, a data directory, and a directory to install the tools into
          (so it never has to touch the locked-down default location on C:).
-      3. Installs the tool to that directory and copies the CSV into the data directory.
-      4. Adds/updates a `no-estimates` server in your VS Code USER mcp.json, pointing at the tool's FULL
-         PATH, so every workspace sees it. Your other MCP servers are left untouched.
+      3. Installs both tools to that directory and copies the CSV into the data directory.
+      4. Adds/updates a `no-estimates` server in your VS Code USER mcp.json, pointing at the MCP server's
+         FULL PATH, so every workspace sees it. Your other MCP servers are left untouched.
+      5. Makes `noestimates` typeable from any terminal: tries adding the tool directory to your User
+         PATH, and if that's blocked (some enterprise policies lock this down even without needing admin
+         rights), falls back to a `noestimates` function in your PowerShell profile instead.
 
-    Because the tool is installed to a `--tool-path` you choose and the config references its full path,
-    nothing is written to %USERPROFILE%\.dotnet\tools and the tool does NOT need to be on your PATH.
+    Because the tools are installed to a `--tool-path` you choose and the config references its full path,
+    nothing is written to %USERPROFILE%\.dotnet\tools and neither tool needs to be on your PATH to work
+    from VS Code — the PATH/profile step in (5) is only for running `noestimates` by name in a terminal.
 
 .PARAMETER BacklogCsv
     Path to your Jira backlog export (.csv). Prompted for if omitted.
@@ -23,9 +28,9 @@
     Directory where the backlog + planning state are stored (NOT your user home). Prompted for if omitted.
 
 .PARAMETER ToolPath
-    Directory to install the `noestimates-mcp` tool into (via `dotnet tool install --tool-path`). Use this
-    when your org blocks the default global-tool location (%USERPROFILE%\.dotnet\tools on C:). Prompted for
-    if omitted, defaulting to <DataDir>\tools.
+    Directory to install the tools into (via `dotnet tool install --tool-path`). Use this when your org
+    blocks the default global-tool location (%USERPROFILE%\.dotnet\tools on C:). Prompted for if omitted,
+    defaulting to <DataDir>\tools.
 
 .EXAMPLE
     ./install.ps1
@@ -48,13 +53,18 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Fail "The .NET SDK ('dotnet') was not found on PATH. Install .NET 8 SDK from https://dotnet.microsoft.com/download and re-run."
 }
 
-# --- 1. Pack the tool -----------------------------------------------------------------------------
+# --- 1. Pack the tools -----------------------------------------------------------------------------
 $nupkgDir = Join-Path $repoRoot 'nupkg'
 $mcpProject = Join-Path $repoRoot 'src/NoEstimates.Mcp/NoEstimates.Mcp.csproj'
+$cliProject = Join-Path $repoRoot 'src/NoEstimates.Cli/NoEstimates.Cli.csproj'
 
 Write-Host "Packing NoEstimates.Mcp (Release)..." -ForegroundColor Cyan
 dotnet pack $mcpProject -c Release -o $nupkgDir | Out-Host
-if ($LASTEXITCODE -ne 0) { Fail "dotnet pack failed. If a running server is holding a file lock, close it and re-run." }
+if ($LASTEXITCODE -ne 0) { Fail "dotnet pack failed for NoEstimates.Mcp. If a running server is holding a file lock, close it and re-run." }
+
+Write-Host "Packing NoEstimates.Cli (Release)..." -ForegroundColor Cyan
+dotnet pack $cliProject -c Release -o $nupkgDir | Out-Host
+if ($LASTEXITCODE -ne 0) { Fail "dotnet pack failed for NoEstimates.Cli. If a running 'noestimates' process is holding a file lock, close it and re-run." }
 
 # --- 2. Resolve the backlog CSV -------------------------------------------------------------------
 if (-not $BacklogCsv) { $BacklogCsv = Read-Host "Path to your Jira backlog CSV file" }
@@ -77,28 +87,34 @@ $backlogDest = Join-Path $DataDir ([IO.Path]::GetFileName($BacklogCsv))
 Copy-Item -LiteralPath $BacklogCsv -Destination $backlogDest -Force
 Write-Host "Copied backlog to $backlogDest" -ForegroundColor Green
 
-# --- 4. Install the tool to a writable path (NOT the locked-down default profile) -----------------
+# --- 4. Install both tools to a writable path (NOT the locked-down default profile) ---------------
 # The default `--global` location is %USERPROFILE%\.dotnet\tools on C:, which many orgs block. Install
 # to a `--tool-path` directory you can write to instead, and point the MCP config at its full path so
-# the tool never needs to be on PATH.
+# the tool never needs to be on PATH for VS Code to find it.
 if (-not $ToolPath) {
     $default = Join-Path $DataDir 'tools'
-    $answer  = Read-Host "Directory to install the noestimates-mcp tool [$default]"
+    $answer  = Read-Host "Directory to install the tools into [$default]"
     $ToolPath = if ([string]::IsNullOrWhiteSpace($answer)) { $default } else { $answer }
 }
 $ToolPath = $ToolPath.Trim('"', ' ')
 New-Item -ItemType Directory -Force -Path $ToolPath | Out-Null
 
-$toolExe = Join-Path $ToolPath 'noestimates-mcp.exe'
-Write-Host "Installing the 'noestimates-mcp' tool to $ToolPath ..." -ForegroundColor Cyan
-# A tool-path install is idempotent only via the right verb: `update` if already present, else `install`.
-if (Test-Path -LiteralPath $toolExe) {
-    dotnet tool update  NoEstimates.Mcp --tool-path $ToolPath --add-source $nupkgDir | Out-Host
-} else {
-    dotnet tool install NoEstimates.Mcp --tool-path $ToolPath --add-source $nupkgDir | Out-Host
+function Install-OrUpdateTool([string]$PackageId, [string]$ExeName) {
+    $exePath = Join-Path $ToolPath $ExeName
+    Write-Host "Installing '$PackageId' to $ToolPath ..." -ForegroundColor Cyan
+    # A tool-path install is idempotent only via the right verb: `update` if already present, else `install`.
+    if (Test-Path -LiteralPath $exePath) {
+        dotnet tool update  $PackageId --tool-path $ToolPath --add-source $nupkgDir | Out-Host
+    } else {
+        dotnet tool install $PackageId --tool-path $ToolPath --add-source $nupkgDir | Out-Host
+    }
+    if ($LASTEXITCODE -ne 0) { Fail "Installing '$PackageId' to '$ToolPath' failed. See the dotnet output above." }
+    if (-not (Test-Path -LiteralPath $exePath)) { Fail "Expected tool executable not found at '$exePath'." }
+    return $exePath
 }
-if ($LASTEXITCODE -ne 0) { Fail "Installing the tool to '$ToolPath' failed. See the dotnet output above." }
-if (-not (Test-Path -LiteralPath $toolExe)) { Fail "Expected tool executable not found at '$toolExe'." }
+
+$toolExe = Install-OrUpdateTool -PackageId 'NoEstimates.Mcp' -ExeName 'noestimates-mcp.exe'
+$cliExe  = Install-OrUpdateTool -PackageId 'NoEstimates.Cli' -ExeName 'noestimates.exe'
 
 # --- 5. Register the server in the VS Code USER mcp.json -------------------------------------------
 $mcpConfigDir = Join-Path $env:APPDATA 'Code/User'
@@ -130,17 +146,62 @@ $json.servers | Add-Member -NotePropertyName 'no-estimates' -NotePropertyValue $
 $json | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $mcpConfig -Encoding UTF8
 Write-Host "Registered 'no-estimates' in $mcpConfig" -ForegroundColor Green
 
-# --- 6. Done --------------------------------------------------------------------------------------
+# --- 6. Make `noestimates` runnable by name from any terminal ---------------------------------------
+$pathAdded = $false
+try {
+    $currentUserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $existingEntries = @(); if ($currentUserPath) { $existingEntries = $currentUserPath -split ';' | Where-Object { $_ -ne '' } }
+    if ($existingEntries -notcontains $ToolPath) {
+        $newUserPath = if ($currentUserPath) { "$currentUserPath;$ToolPath" } else { $ToolPath }
+        [Environment]::SetEnvironmentVariable('Path', $newUserPath, 'User')
+        Write-Host "Added $ToolPath to your User PATH." -ForegroundColor Green
+    } else {
+        Write-Host "$ToolPath is already on your User PATH." -ForegroundColor DarkGray
+    }
+    $pathAdded = $true
+} catch {
+    Write-Host "Could not modify your User PATH (often blocked by enterprise policy): $($_.Exception.Message)" -ForegroundColor Yellow
+}
+
+if (-not $pathAdded) {
+    # Fallback: a plain text-file edit to the PowerShell profile, which doesn't touch the
+    # registry/environment and so tends to survive policies that block PATH changes.
+    try {
+        $profilePath = $PROFILE.CurrentUserAllHosts
+        $profileDir = Split-Path $profilePath -Parent
+        New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+        if (-not (Test-Path -LiteralPath $profilePath)) { New-Item -ItemType File -Path $profilePath | Out-Null }
+
+        $marker = '# no-estimates CLI shim (added by install.ps1)'
+        $existing = Get-Content -LiteralPath $profilePath -Raw -ErrorAction SilentlyContinue
+        if ($existing -notlike "*$marker*") {
+            $shim = "`n$marker`nfunction noestimates { & '$cliExe' @args }`n"
+            Add-Content -LiteralPath $profilePath -Value $shim
+            Write-Host "PATH couldn't be modified, so added a 'noestimates' function to your PowerShell profile instead:" -ForegroundColor Green
+            Write-Host "  $profilePath" -ForegroundColor Green
+        } else {
+            Write-Host "'noestimates' shim already present in your PowerShell profile." -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "Could not update your PowerShell profile either: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "Run the CLI by its full path instead, or alias it yourself: $cliExe" -ForegroundColor Yellow
+    }
+}
+
+# --- 7. Done --------------------------------------------------------------------------------------
 Write-Host ""
 Write-Host "Setup complete." -ForegroundColor Green
-Write-Host "  Backlog:  $backlogDest"
-Write-Host "  State:    $stateDir"
-Write-Host "  Tool:     $toolExe"
+Write-Host "  Backlog:     $backlogDest"
+Write-Host "  State:       $stateDir"
+Write-Host "  MCP server:  $toolExe"
+Write-Host "  CLI:         $cliExe"
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Cyan
 Write-Host "  1. Restart VS Code, open ANY repo, switch Copilot to Agent mode,"
 Write-Host "     and confirm the 'no-estimates' tools are toggled on."
 Write-Host "  2. Ask Copilot to slice a Jira key, e.g. 'slice PROJ-123'."
+Write-Host "  3. Open a NEW terminal and type 'noestimates' to use the CLI directly"
+Write-Host "     (status/forecast/export/switch-backlog/restart — no LLM needed for these)."
 Write-Host ""
-Write-Host "The MCP config points at the tool's full path, so it does NOT need to be on your PATH." -ForegroundColor DarkGray
-Write-Host "To point at a different backlog later, just re-run this script." -ForegroundColor DarkGray
+Write-Host "To point at a different backlog later: 'noestimates switch-backlog <file>' — no need to re-run this script." -ForegroundColor DarkGray
+Write-Host "Safe to re-run this whole script any time the codebase updates." -ForegroundColor DarkGray

@@ -148,7 +148,7 @@ The reference class, throughput window, and cut-line all come from the same sour
 | --- | --- |
 | `NoEstimates.Core` | All logic — ticketing, Rovo client, persistence, workflow engine, planning, experts, forecasting, export. Fully unit-tested. |
 | `NoEstimates.Mcp` | MCP **server** adapter (stdio): tools + prompts + DI composition. |
-| `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. |
+| `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. Packaged as a .NET global tool (`install.ps1` installs it alongside the MCP server). |
 | `tests/*` | xUnit suites (256 tests), plus an opt-in live-Rovo integration suite. |
 
 Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` / `IReferenceClassProvider` — live Jira/Rovo and a downloaded Excel backlog today; Azure DevOps / GitHub Issues later, no Core changes).
@@ -184,12 +184,13 @@ Set via environment variables (the MCP server and CLI read the same ones):
 
 ### Install as a tool (use from any repo)
 
-To slice tickets from **any** repo without cloning this one or running `dotnet run`, install the MCP
-server as a .NET tool and register it once at the VS Code user level. `install.ps1` does the whole thing:
-it packs the `noestimates-mcp` tool and prompts for three things — your **backlog CSV**, a **data
-directory** for the backlog + planning state, and a **tool directory** to install into — then copies the
-backlog there and adds a `no-estimates` server to your VS Code **user** `mcp.json` (leaving your other
-servers untouched).
+To slice tickets from **any** repo without cloning this one or running `dotnet run`, install both the MCP
+server and the CLI as .NET tools and register the server once at the VS Code user level. `install.ps1`
+does the whole thing: it packs `noestimates-mcp` (the MCP server) and `noestimates` (the CLI), prompts for
+three things — your **backlog CSV**, a **data directory** for the backlog + planning state, and a **tool
+directory** to install into — then copies the backlog there, adds a `no-estimates` server to your VS Code
+**user** `mcp.json` (leaving your other servers untouched), and makes `noestimates` typeable from any
+terminal.
 
 ```powershell
 git clone <repo> ; cd no-estimates
@@ -198,14 +199,23 @@ git clone <repo> ; cd no-estimates
 ./install.ps1 -BacklogCsv C:\exports\jira.csv -DataDir D:\noestimates-data -ToolPath D:\noestimates-data\tools
 ```
 
-The tool is installed with `dotnet tool install --tool-path <dir>` into the **directory you choose**, not
-the default `%USERPROFILE%\.dotnet\tools` on `C:` (which many orgs lock down) — so pick any location you
-can write to (the prompt defaults to `<DataDir>\tools`). The generated config points at the tool's **full
-path**, so it does **not** need to be on `PATH`. Requires only the .NET 8 SDK.
+Both tools are installed with `dotnet tool install --tool-path <dir>` into the **directory you choose**,
+not the default `%USERPROFILE%\.dotnet\tools` on `C:` (which many orgs lock down) — so pick any location
+you can write to (the prompt defaults to `<DataDir>\tools`). The MCP config points at the server's **full
+path**, so it does **not** need to be on `PATH` for VS Code to find it. Requires only the .NET 8 SDK.
+
+To run `noestimates` by name from a fresh terminal, the tool directory needs to be discoverable. The
+script tries adding it to your **User PATH** first; on machines where that's locked down by policy (common
+on enterprise PCs, even without needing admin rights), it falls back to adding a `noestimates` function to
+your PowerShell `$PROFILE` instead — a plain text-file edit, not a registry/environment change, so it
+survives PATH-write restrictions. Either way it prints exactly what happened; worst case, run the CLI by
+its full path.
 
 Afterwards, restart VS Code, open any repo, switch Copilot to **Agent mode**, and ask it to slice a Jira
-key (e.g. *"slice PROJ-123"*). Re-run the script to point at a different backlog. The installed tool is a
-snapshot — after changing MCP code, re-run `install.ps1` to rebuild and update it.
+key (e.g. *"slice PROJ-123"*). Both installed tools are a snapshot — `install.ps1` is safe and cheap to
+re-run any time the codebase updates, and it's idempotent (re-running with the same answers just updates
+the tools and config in place). To switch backlogs later, prefer `noestimates switch-backlog <file>` over
+re-running the whole script — see the CLI section below.
 
 ### Use from a host agent (e.g. Claude Code)
 
@@ -237,7 +247,9 @@ pipeline.
 
 ### CLI
 
-The CLI handles the non-LLM steps; story slicing and three-amigos refinement are driven by a host agent.
+The CLI handles the non-LLM steps; story slicing and three-amigos refinement still need a host agent's
+LLM reasoning (that's judgment — "is this a thin vertical slice," "is this criterion testable" — not
+something a script does). Everything below needs no LLM at all:
 
 ```bash
 noestimates begin PROJ-123 [--estimates] [--backlog backlog.csv|backlog.xlsx]
@@ -246,7 +258,17 @@ noestimates resume PROJ-123
 noestimates list
 noestimates forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
 noestimates export PROJ-123 --format md|txt|docx|xlsx [--out path]
+noestimates switch-backlog <file.csv|file.xlsx>
+noestimates restart
 ```
+
+`switch-backlog` copies the given file into the data directory `install.ps1` set up, points the
+registered VS Code MCP server's `NOESTIMATES_BACKLOG_FILE` at it, and restarts the server process — the
+same effect as re-running `install.ps1`, without repacking or reinstalling anything. `restart` just bounces
+the running server process (e.g. after editing `mcp.json` by hand) without touching the backlog.
+
+Installed via `install.ps1` (see above), `noestimates` prints a banner on startup in interactive terminals
+(suppressed automatically when output is redirected/piped, so it won't pollute scripted output).
 
 Pass `--backlog <file.csv|file.xlsx>` to read the epic, its child stories, and similar past work from a
 **downloaded Jira backlog export** instead of a live Rovo connection — no Atlassian token required. A

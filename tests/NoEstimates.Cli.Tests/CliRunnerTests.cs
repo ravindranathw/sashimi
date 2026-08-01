@@ -12,6 +12,7 @@ public class CliRunnerTests : IDisposable
 {
     private readonly string _root;
     private readonly WorkflowEngine _engine;
+    private readonly IForecastService _forecasting;
     private readonly CliRunner _runner;
 
     public CliRunnerTests()
@@ -19,13 +20,13 @@ public class CliRunnerTests : IDisposable
         _root = Path.Combine(Path.GetTempPath(), "noestimates-cli-tests", Guid.NewGuid().ToString("N"));
         var store = new FileSystemWorkStateStore(_root);
         _engine = new WorkflowEngine(store, new FakeTracker());
-        var forecasting = new ForecastService(
+        _forecasting = new ForecastService(
             _engine,
             new MonteCarloForecaster(new SystemRandomSource(1)),
             new ReconciledForecaster(new SystemRandomSource(1)),
             new SprintCutLineForecaster(new SystemRandomSource(1)),
             new CycleTimePointEstimator());
-        _runner = new CliRunner(_engine, forecasting, ReportExportService.CreateDefault(), _root);
+        _runner = new CliRunner(_engine, _forecasting, ReportExportService.CreateDefault(), _root);
     }
 
     public void Dispose()
@@ -123,6 +124,30 @@ public class CliRunnerTests : IDisposable
 
         Assert.Equal(0, code);
         Assert.Contains("PROJ-1", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Switch_backlog_without_a_path_exits_1()
+    {
+        var (code, _, err) = await RunAsync("switch-backlog");
+
+        Assert.Equal(1, code);
+        Assert.Contains("requires a file path", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Restart_with_no_mcp_config_registered_exits_1()
+    {
+        var mcpConfigPath = Path.Combine(_root, "no-such-mcp.json");
+        var runnerWithMcp = new CliRunner(
+            _engine, _forecasting, ReportExportService.CreateDefault(), _root, new McpConfigManager(mcpConfigPath));
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await runnerWithMcp.RunAsync(["restart"], output, error);
+
+        Assert.Equal(1, code);
+        Assert.Contains("install.ps1", error.ToString(), StringComparison.Ordinal);
     }
 
     private async Task SeedForecastableAsync(string key)

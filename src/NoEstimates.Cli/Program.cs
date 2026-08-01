@@ -5,6 +5,8 @@ using NoEstimates.Core.Workflow;
 using NoEstimates.Cli;
 using NoEstimates.Mcp;
 
+Banner.PrintIfInteractive();
+
 // The CLI shares the MCP server's composition root so both adapters run identical Core logic.
 var options = ServerOptions.FromEnvironment();
 

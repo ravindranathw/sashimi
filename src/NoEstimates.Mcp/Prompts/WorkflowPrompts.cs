@@ -45,8 +45,13 @@ public static class WorkflowPrompts
         - Repos unlock codebase-grounded answers and git-history expert suggestions.
 
         SLICING (step 5): slice VERTICALLY — one customer-facing capability per story, across whatever layers
-        it needs, not by architecture layer. Split anything flagged too_big. Full rubric:
-        noestimates_slicing_rubric.
+        it needs, not by architecture layer. Full rubric: noestimates_slicing_rubric.
+        - A story comes back too_big or unknown: don't just mechanically re-split or guess — ASK THE HUMAN a
+          guiding question first (e.g. "is this really N separate capabilities, or one slice that spans
+          layers?" / "do you know comparable past work for this?"), record it against the story
+          (noestimates_record_open_question(storyId:...)), then re-propose using their answer. Only if they
+          don't know: leave it flagged — the story can't be accepted while the question is unresolved, so
+          nothing is lost by moving on.
 
         THIN CONTEXT CHECK — right after noestimates_begin, check `contextGaps` before searching or slicing:
         - Flagged poor-context: STOP. Don't invent scope from a bare title. Record a
@@ -97,8 +102,10 @@ public static class WorkflowPrompts
         needs it, and name that dependency explicitly rather than hiding it. Keep slices comparable in size to
         the team's recent stories, so throughput counting stays valid.
 
-        CAN'T SIZE OR SLICE RESPONSIBLY (missing context, an unverifiable enabler): flag it to a human with a
-        clean handoff note. Don't guess.
+        CAN'T SIZE OR SLICE RESPONSIBLY (missing context, an unverifiable enabler, or the tool flags it
+        too_big/unknown): don't guess. ASK THE HUMAN a guiding question first — what would resolve the
+        ambiguity? — and re-slice with their answer. Only flag it to a human with a clean handoff note
+        (record the question, storyId-scoped) if they genuinely don't know.
         """;
 
     [McpServerPrompt(Name = "noestimates_three_amigos")]

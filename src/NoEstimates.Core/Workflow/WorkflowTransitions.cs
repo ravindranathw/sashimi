@@ -104,9 +104,11 @@ public static class WorkflowTransitions
 
     /// <summary>
     /// Story-aware guidance: once stories are proposed, a story flagged too_big or unknown steers the host
-    /// agent to split it further (using the tool's own splitSuggestions) or confirm sizing with the human,
-    /// right before drafting acceptance criteria. Without this, a flagged story silently rides through
-    /// review and forecast unaddressed until the plan is otherwise finished.
+    /// agent to ASK THE HUMAN a guiding question first — using the tool's own splitSuggestions as a
+    /// starting point — and only accept the flag as final if the human has no better answer. The question
+    /// is recorded against the story (storyId), so accepting that story already refuses to proceed while
+    /// the question is unresolved — nothing silently rides through if the human can't help. Without this
+    /// nudge, a flagged story otherwise goes unaddressed until the plan is otherwise finished.
     /// </summary>
     public static string NextAction(
         Phase phase, bool estimatesMode, ContextQuality contextQuality, int openQuestionCount,
@@ -128,14 +130,19 @@ public static class WorkflowTransitions
         var notes = new List<string>();
         if (tooBig.Count > 0)
         {
-            notes.Add($"{string.Join(", ", tooBig)} flagged too_big — split further using the tool's " +
-                      "splitSuggestions, or ask the user how to split it, before drafting acceptance criteria.");
+            notes.Add($"{string.Join(", ", tooBig)} flagged too_big — ASK THE HUMAN first: show them the " +
+                      "tool's splitSuggestions and ask if it's really separate capabilities or one slice that " +
+                      "just spans layers. Record the question against the story " +
+                      "(noestimates_record_open_question(storyId:...)), then re-propose/refine with their " +
+                      "answer. Only if they don't know: leave it flagged — it can't be accepted unresolved.");
         }
 
         if (unknown.Count > 0)
         {
-            notes.Add($"{string.Join(", ", unknown)} flagged unknown (no historical grounding) — confirm " +
-                      "sizing with the user before proceeding.");
+            notes.Add($"{string.Join(", ", unknown)} flagged unknown (no historical grounding) — ASK THE " +
+                      "HUMAN first whether they know comparable past work or roughly how big this runs. " +
+                      "Record the question against the story (noestimates_record_open_question(storyId:...)). " +
+                      "Only if they don't know: leave it flagged — it can't be accepted unresolved.");
         }
 
         return baseAction + " " + string.Join(" ", notes);

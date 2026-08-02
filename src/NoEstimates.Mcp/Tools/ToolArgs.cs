@@ -8,7 +8,7 @@ public sealed record RepoArg
     [Description("Short name for the repo.")]
     public required string Name { get; init; }
 
-    [Description("Local working-copy path, so git history can be read for expert discovery.")]
+    [Description("Local working-copy path — enables git-history expert discovery.")]
     public string? Path { get; init; }
 
     public string? Url { get; init; }
@@ -25,7 +25,7 @@ public sealed record StoryArg
     [Description("The user-value intent ('so that ...').")]
     public string? Intent { get; init; }
 
-    [Description("What grounded this slice: 'description' (the ticket text), 'similar_work' (past " +
-                 "tickets), or 'general_knowledge' (a domain guess that a human should verify).")]
+    [Description("What grounded this slice: 'description', 'similar_work', or 'general_knowledge' (a guess " +
+                 "— flag for human review).")]
     public string? GroundedIn { get; init; }
 }

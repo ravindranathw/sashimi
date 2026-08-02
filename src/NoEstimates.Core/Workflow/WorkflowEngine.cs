@@ -142,7 +142,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         };
         mutated = mutated with
         {
-            NextAction = WorkflowTransitions.NextAction(target, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count),
+            NextAction = WorkflowTransitions.NextAction(target, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count, mutated.Stories),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);
@@ -169,7 +169,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         };
         mutated = mutated with
         {
-            NextAction = WorkflowTransitions.NextAction(current.Phase, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count),
+            NextAction = WorkflowTransitions.NextAction(current.Phase, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count, mutated.Stories),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);
@@ -205,7 +205,7 @@ public sealed class WorkflowEngine : IWorkflowEngine
         };
         mutated = mutated with
         {
-            NextAction = WorkflowTransitions.NextAction(newPhase, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count),
+            NextAction = WorkflowTransitions.NextAction(newPhase, mutated.EstimatesMode, mutated.ContextQuality, mutated.Questions.Count, mutated.Stories),
         };
 
         await _store.SaveAsync(mutated, cancellationToken).ConfigureAwait(false);

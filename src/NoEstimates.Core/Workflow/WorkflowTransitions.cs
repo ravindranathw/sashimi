@@ -1,3 +1,4 @@
+using NoEstimates.Core.Domain;
 using NoEstimates.Core.Slicing;
 
 namespace NoEstimates.Core.Workflow;
@@ -99,5 +100,44 @@ public static class WorkflowTransitions
         }
 
         return baseAction;
+    }
+
+    /// <summary>
+    /// Story-aware guidance: once stories are proposed, a story flagged too_big or unknown steers the host
+    /// agent to split it further (using the tool's own splitSuggestions) or confirm sizing with the human,
+    /// right before drafting acceptance criteria. Without this, a flagged story silently rides through
+    /// review and forecast unaddressed until the plan is otherwise finished.
+    /// </summary>
+    public static string NextAction(
+        Phase phase, bool estimatesMode, ContextQuality contextQuality, int openQuestionCount,
+        IReadOnlyList<Story> stories)
+    {
+        var baseAction = NextAction(phase, estimatesMode, contextQuality, openQuestionCount);
+        if (phase != Phase.StoriesProposed)
+        {
+            return baseAction;
+        }
+
+        var tooBig = stories.Where(s => s.SizeFlag == SizeFlag.TooBig).Select(s => s.Id).ToList();
+        var unknown = stories.Where(s => s.SizeFlag == SizeFlag.Unknown).Select(s => s.Id).ToList();
+        if (tooBig.Count == 0 && unknown.Count == 0)
+        {
+            return baseAction;
+        }
+
+        var notes = new List<string>();
+        if (tooBig.Count > 0)
+        {
+            notes.Add($"{string.Join(", ", tooBig)} flagged too_big — split further using the tool's " +
+                      "splitSuggestions, or ask the user how to split it, before drafting acceptance criteria.");
+        }
+
+        if (unknown.Count > 0)
+        {
+            notes.Add($"{string.Join(", ", unknown)} flagged unknown (no historical grounding) — confirm " +
+                      "sizing with the user before proceeding.");
+        }
+
+        return baseAction + " " + string.Join(" ", notes);
     }
 }

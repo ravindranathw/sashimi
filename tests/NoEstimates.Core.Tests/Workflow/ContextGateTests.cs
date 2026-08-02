@@ -60,6 +60,58 @@ public class ContextGateTests : IDisposable
     }
 
     [Fact]
+    public void TooBig_story_steers_to_splitting_before_criteria()
+    {
+        var stories = new[]
+        {
+            new Story { Id = "S1", Title = "Fine story", SizeFlag = SizeFlag.Ok },
+            new Story { Id = "S2", Title = "Big story", SizeFlag = SizeFlag.TooBig },
+        };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
+
+        Assert.Contains("S2", action, StringComparison.Ordinal);
+        Assert.Contains("too_big", action, StringComparison.Ordinal);
+        Assert.Contains("splitSuggestions", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Unknown_story_steers_to_confirming_sizing()
+    {
+        var stories = new[] { new Story { Id = "S1", Title = "Unclear story", SizeFlag = SizeFlag.Unknown } };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
+
+        Assert.Contains("S1", action, StringComparison.Ordinal);
+        Assert.Contains("unknown", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void All_ok_stories_get_plain_guidance()
+    {
+        var stories = new[] { new Story { Id = "S1", Title = "Fine story", SizeFlag = SizeFlag.Ok } };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
+
+        Assert.Equal(WorkflowTransitions.NextAction(Phase.StoriesProposed), action);
+    }
+
+    [Fact]
+    public void TooBig_nudge_is_scoped_to_the_stories_proposed_phase()
+    {
+        var stories = new[] { new Story { Id = "S1", Title = "Big story", SizeFlag = SizeFlag.TooBig } };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.AcceptanceCriteriaDrafted, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0,
+            stories);
+
+        Assert.Equal(WorkflowTransitions.NextAction(Phase.AcceptanceCriteriaDrafted), action);
+    }
+
+    [Fact]
     public async Task Begin_evaluates_context_and_flags_a_description_less_ticket()
     {
         _tracker.With(FakeIssueTracker.SampleTicket("PROJ-9", "Bare title epic"));

@@ -24,7 +24,7 @@ public static class WorkflowPrompts
         2. noestimates_assess_complexity — 'simple' (general knowledge) or 'needs_research' (gather data).
         3. noestimates_find_similar_work — ground the forecast in resolved similar tickets. Skip in favor of
            noestimates_get_reference_ticket when the user already named a reference (see THIN CONTEXT below).
-        4. noestimates_record_repos — record touched repo(s). Helpful, not mandatory (see REPOS below).
+        4. noestimates_record_repos — record touched repo(s) (see REPOS below).
         5. noestimates_propose_stories — slice into stories (see SLICING below / noestimates_slicing_rubric).
         6. noestimates_set_acceptance_criteria — testable criteria per story.
         7. Three-amigos — loop noestimates_refine_story / noestimates_verify_criterion until each story is
@@ -37,12 +37,20 @@ public static class WorkflowPrompts
             wants it, no restart needed. 1-3 points, never hours.
         11. noestimates_export — write the plan to md/txt/docx/xlsx.
 
-        REPOS (step 4) — ask, don't guess:
-        - Ask "which repo(s) does this touch?" Skip only if the user said "reuse repos every time," or
+        REPOS (step 4) — ask every time, don't guess:
+        - Always ask "which repo(s) does this touch?" before moving on — even if you expect the answer is
+          "I don't know." Skip only if the user said "reuse repos every time," or
           refine(action:'apply', repos:[...]) already ran for this epic.
-        - Don't know yet? Don't block — move to step 5; propose_stories auto-records a non-blocking open
-          question so it gets asked again later.
-        - Repos unlock codebase-grounded answers and git-history expert suggestions.
+        - "I don't know" is a fine answer — don't block. Move to step 5; propose_stories auto-records a
+          non-blocking open question so it gets asked again later.
+        - They DID name repo(s)? Ask one more question before slicing: "want me to dig into these repos —
+          read the structure, recent changes, existing patterns — before slicing, so stories are grounded
+          in the real code instead of a guess?"
+          - Yes: search the recorded path(s) yourself first (same approach as refine_guide STEP 2), then
+            slice. Mark any story that search actually informed with groundedIn:'codebase'.
+          - No, or no repos recorded: slice from the ticket/similar-work data you already have — don't go
+            digging on your own initiative.
+        - Repos also unlock git-history expert suggestions for open questions either way.
 
         SLICING (step 5): slice VERTICALLY — one customer-facing capability per story, across whatever layers
         it needs, not by architecture layer. Full rubric: noestimates_slicing_rubric.

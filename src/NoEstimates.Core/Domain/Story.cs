@@ -28,6 +28,10 @@ public enum StoryGrounding
 
     /// <summary>Derived from the host agent's general domain knowledge — verify with a human.</summary>
     GeneralKnowledge = 3,
+
+    /// <summary>Derived from the host agent searching the recorded repo(s) directly (structure, recent
+    /// changes, existing patterns) — only set after the user opted into a deep repo dive.</summary>
+    Codebase = 4,
 }
 
 /// <summary>

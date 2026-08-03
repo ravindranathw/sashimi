@@ -25,7 +25,7 @@ public sealed record StoryArg
     [Description("The user-value intent ('so that ...').")]
     public string? Intent { get; init; }
 
-    [Description("What grounded this slice: 'description', 'similar_work', or 'general_knowledge' (a guess " +
-                 "— flag for human review).")]
+    [Description("What grounded this slice: 'description', 'similar_work', 'codebase' (a deep repo dive the " +
+                 "user opted into), or 'general_knowledge' (a guess — flag for human review).")]
     public string? GroundedIn { get; init; }
 }

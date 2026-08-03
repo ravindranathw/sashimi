@@ -141,6 +141,7 @@ public static class EpicMarkdownRenderer
         StoryGrounding.TicketDescription => "ticket description",
         StoryGrounding.SimilarWork => "similar past work",
         StoryGrounding.GeneralKnowledge => "general knowledge",
+        StoryGrounding.Codebase => "codebase (deep repo dive)",
         _ => grounding.ToString(),
     };
 

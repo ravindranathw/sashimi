@@ -81,7 +81,7 @@ public static class PlanningTools
     [McpServerTool(Name = "noestimates_propose_stories")]
     [Description("Slice the epic into right-sized stories. Each gets a size flag (ok/too_big/unknown) with " +
                  "split suggestions for oversized ones. Set groundedIn per story so reviewers can spot " +
-                 "guesses.")]
+                 "guesses vs. evidence-based slices (including 'codebase' when a deep repo dive informed it).")]
     public static async Task<StateView> ProposeStoriesAsync(
         IPlanningService planning,
         string issueKey,
@@ -193,8 +193,9 @@ public static class PlanningTools
         "description" or "ticket_description" => StoryGrounding.TicketDescription,
         "similar_work" or "similarwork" or "past_work" => StoryGrounding.SimilarWork,
         "general_knowledge" or "generalknowledge" => StoryGrounding.GeneralKnowledge,
+        "codebase" => StoryGrounding.Codebase,
         _ => throw new ArgumentException(
-            $"Unknown grounding '{grounding}'. Use description, similar_work, or general_knowledge."),
+            $"Unknown grounding '{grounding}'. Use description, similar_work, general_knowledge, or codebase."),
     };
 
     private static AnswerSource ParseSource(string source) => source.ToLowerInvariant() switch

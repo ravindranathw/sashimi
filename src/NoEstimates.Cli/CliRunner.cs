@@ -54,11 +54,13 @@ public sealed class CliRunner
                 "export" => await ExportAsync(args, output),
                 "switch-backlog" => await SwitchBacklogAsync(args, output, error),
                 "restart" => _mcpConfig.Restart(output, error),
+                "stop" => _mcpConfig.Restart(output, error),
                 _ => Unknown(args[0], error),
             };
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException or EpicNotFoundException
-            or InvalidPhaseTransitionException or EstimatesDisabledException or StoryNotReadyException)
+            or InvalidPhaseTransitionException or EstimatesDisabledException or StoryNotReadyException
+            or IOException or UnauthorizedAccessException)
         {
             error.WriteLine($"error: {ex.Message}");
             return 1;
@@ -204,12 +206,15 @@ public sealed class CliRunner
         output.WriteLine("  noestimates export <KEY> --format md|txt|docx|xlsx [--out <path>]");
         output.WriteLine("  noestimates switch-backlog <file.csv|file.xlsx>");
         output.WriteLine("  noestimates restart");
+        output.WriteLine("  noestimates stop");
         output.WriteLine();
         output.WriteLine("Add --backlog <file.xlsx> to read tickets from a downloaded Jira backlog export");
         output.WriteLine("instead of a live Rovo connection (no Atlassian token required).");
         output.WriteLine();
         output.WriteLine("switch-backlog points the VS Code MCP server (registered by install.ps1) at a new");
-        output.WriteLine("backlog file and restarts it; restart just bounces the running server process.");
+        output.WriteLine("backlog file, stopping the running server first so it releases the old file (it");
+        output.WriteLine("relaunches automatically on the next tool call). 'restart'/'stop' just bounce the");
+        output.WriteLine("running server process on their own — same effect, no config change.");
         output.WriteLine();
         output.WriteLine("Story slicing and three-amigos refinement are driven by an MCP host agent.");
     }

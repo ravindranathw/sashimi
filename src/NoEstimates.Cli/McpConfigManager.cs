@@ -48,7 +48,23 @@ public sealed class McpConfigManager
         Directory.CreateDirectory(dataDir);
 
         var dest = Path.Combine(dataDir, Path.GetFileName(backlogFile));
-        File.Copy(backlogFile, dest, overwrite: true);
+
+        // Stop the running server BEFORE copying: it may still hold the old backlog file open (it was
+        // loaded into this same dest path), and overwriting a file a live process has open fails with a
+        // sharing-violation IOException. Stopping first and waiting for exit releases that handle.
+        RestartServerProcess(server["command"]?.GetValue<string>(), output);
+
+        try
+        {
+            File.Copy(backlogFile, dest, overwrite: true);
+        }
+        catch (IOException ex)
+        {
+            error.WriteLine($"error: could not copy backlog to '{dest}': {ex.Message}");
+            error.WriteLine("Close the file if it's open in Excel or another program, then try again.");
+            return 1;
+        }
+
         output.WriteLine($"Copied backlog to {dest}");
 
         env["NOESTIMATES_BACKLOG_FILE"] = dest;
@@ -56,8 +72,6 @@ public sealed class McpConfigManager
 
         await SaveAsync(json);
         output.WriteLine($"Updated NOESTIMATES_BACKLOG_FILE in {_mcpConfigPath}");
-
-        RestartServerProcess(server["command"]?.GetValue<string>(), output);
         return 0;
     }
 
@@ -116,6 +130,9 @@ public sealed class McpConfigManager
                     if (string.Equals(proc.MainModule?.FileName, toolExe, StringComparison.OrdinalIgnoreCase))
                     {
                         proc.Kill();
+                        // Wait for the OS to actually release its handles (e.g. an open backlog file)
+                        // before the caller proceeds to touch the same files.
+                        proc.WaitForExit(5000);
                         stopped = true;
                     }
                 }

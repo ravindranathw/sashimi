@@ -103,6 +103,28 @@ public class McpConfigManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Switch_backlog_reports_friendly_error_when_destination_file_is_locked()
+    {
+        WriteMcpConfig();
+        var manager = new McpConfigManager(_mcpConfigPath);
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var newBacklog = WriteNewBacklog();
+
+        // Simulate another process (e.g. Excel, or a still-running MCP server) holding the destination
+        // file open with no sharing allowed, which previously made File.Copy throw an unhandled IOException.
+        var destPath = Path.Combine(_dataDir, "new-backlog.csv");
+        File.WriteAllText(destPath, "stale");
+        using (new FileStream(destPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var code = await manager.SwitchBacklogAsync(newBacklog, output, error);
+
+            Assert.Equal(1, code);
+            Assert.Contains("could not copy backlog", error.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public void Restart_fails_when_no_mcp_config_registered()
     {
         var manager = new McpConfigManager(_mcpConfigPath);

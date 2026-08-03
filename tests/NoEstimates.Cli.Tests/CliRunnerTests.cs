@@ -150,6 +150,21 @@ public class CliRunnerTests : IDisposable
         Assert.Contains("install.ps1", error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Stop_with_no_mcp_config_registered_exits_1()
+    {
+        var mcpConfigPath = Path.Combine(_root, "no-such-mcp.json");
+        var runnerWithMcp = new CliRunner(
+            _engine, _forecasting, ReportExportService.CreateDefault(), _root, new McpConfigManager(mcpConfigPath));
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await runnerWithMcp.RunAsync(["stop"], output, error);
+
+        Assert.Equal(1, code);
+        Assert.Contains("install.ps1", error.ToString(), StringComparison.Ordinal);
+    }
+
     private async Task SeedForecastableAsync(string key)
     {
         var store = new FileSystemWorkStateStore(_root);

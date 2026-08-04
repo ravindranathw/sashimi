@@ -54,12 +54,19 @@ public static class WorkflowPrompts
 
         SLICING (step 5): slice VERTICALLY — one customer-facing capability per story, across whatever layers
         it needs, not by architecture layer. Full rubric: noestimates_slicing_rubric.
+        - Always set `intent` ("so that …") on every story. A slice with no stated benefit is a task, not a
+          story: the tool raises a blocking question against it and it can't be accepted until you answer.
         - A story comes back too_big or unknown: don't just mechanically re-split or guess — ASK THE HUMAN a
           guiding question first (e.g. "is this really N separate capabilities, or one slice that spans
           layers?" / "do you know comparable past work for this?"), record it against the story
           (noestimates_record_open_question(storyId:...)), then re-propose using their answer. Only if they
           don't know: leave it flagged — the story can't be accepted while the question is unresolved, so
           nothing is lost by moving on.
+        - AFTER slicing, check independence: can these ship in any order? If you can't tell from the ticket,
+          ASK THE HUMAN — "does any of these have to land before another?" Don't guess, and don't invent a
+          dependency graph. Record what they say against the blocked story
+          (noestimates_record_open_question(storyId:...)) so it isn't lost. All independent, or they don't
+          know? Nothing to record — move on.
 
         THIN CONTEXT CHECK — right after noestimates_begin, check `contextGaps` before searching or slicing:
         - Flagged poor-context: STOP. Don't invent scope from a bare title. Record a

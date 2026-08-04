@@ -49,8 +49,14 @@ public class PlanningServiceTests : IDisposable
         await _planning.RecordReposAsync(Key, [new Repo { Name = "shop", Path = "/shop" }]);
         return await _planning.ProposeStoriesAsync(Key,
         [
-            new StoryDraft { Title = "Add cart page" },
-            new StoryDraft { Title = "Add payment and refund and receipt" }, // compound → too big
+            // Intents are set throughout: a story without one raises its own blocking value question,
+            // which these sizing/acceptance tests aren't about. See StoryValueQuestionTests for that.
+            new StoryDraft { Title = "Add cart page", Intent = "so that shoppers can review items" },
+            new StoryDraft
+            {
+                Title = "Add payment and refund and receipt", // compound → too big
+                Intent = "so that shoppers can pay",
+            },
         ]);
     }
 
@@ -89,7 +95,8 @@ public class PlanningServiceTests : IDisposable
         await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
 
         // No RecordReposAsync call — proposing stories straight from SimilarWorkGathered must not throw.
-        var state = await _planning.ProposeStoriesAsync(Key, [new StoryDraft { Title = "Add cart page" }]);
+        var state = await _planning.ProposeStoriesAsync(Key,
+            [new StoryDraft { Title = "Add cart page", Intent = "so that shoppers can review items" }]);
 
         Assert.Equal(Phase.StoriesProposed, state.Phase);
         var question = Assert.Single(state.Questions);
@@ -104,12 +111,13 @@ public class PlanningServiceTests : IDisposable
         await _engine.BeginAsync(Key);
         await _planning.AssessComplexityAsync(Key, "needs_research", null);
         await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
-        await _planning.ProposeStoriesAsync(Key, [new StoryDraft { Title = "Add cart page" }]);
+        await _planning.ProposeStoriesAsync(Key,
+            [new StoryDraft { Title = "Add cart page", Intent = "so that shoppers can review items" }]);
 
         var state = await _planning.ProposeStoriesAsync(Key,
         [
-            new StoryDraft { Title = "Add cart page" },
-            new StoryDraft { Title = "Add checkout page" },
+            new StoryDraft { Title = "Add cart page", Intent = "so that shoppers can review items" },
+            new StoryDraft { Title = "Add checkout page", Intent = "so that shoppers can pay" },
         ]);
 
         Assert.Single(state.Questions);
@@ -121,7 +129,8 @@ public class PlanningServiceTests : IDisposable
         await _engine.BeginAsync(Key);
         await _planning.AssessComplexityAsync(Key, "needs_research", null);
         await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
-        await _planning.ProposeStoriesAsync(Key, [new StoryDraft { Title = "Add cart page" }]);
+        await _planning.ProposeStoriesAsync(Key,
+            [new StoryDraft { Title = "Add cart page", Intent = "so that shoppers can review items" }]);
 
         var state = await _planning.RecordReposAsync(Key, [new Repo { Name = "shop", Path = "/shop" }]);
 

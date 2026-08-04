@@ -56,6 +56,11 @@ public sealed class PlanningService : IPlanningService
     /// without any repos recorded, so it can be found again and resolved once repos do arrive.</summary>
     private const string MissingReposQuestionId = "Q-repos";
 
+    /// <summary>Prefix for the per-story "what's the user value?" questions <see cref="ProposeStoriesAsync"/>
+    /// raises. Suffixed with the story id, so it never collides with the sequential <c>Q{n}</c> ids
+    /// <see cref="RecordOpenQuestionAsync"/> allocates.</summary>
+    private const string ValueQuestionIdPrefix = "Q-value-";
+
     public Task<EpicState> RecordReposAsync(
         IssueKey key, IReadOnlyList<Repo> repos, CancellationToken cancellationToken = default)
     {
@@ -96,34 +101,82 @@ public sealed class PlanningService : IPlanningService
                     });
                 }
 
-                return s with { Stories = built, Questions = WithMissingReposQuestion(s) };
+                return s with { Stories = built, Questions = WithSlicingQuestions(s, built) };
             },
             cancellationToken);
+    }
+
+    private static IReadOnlyList<OpenQuestion> WithSlicingQuestions(EpicState state, IReadOnlyList<Story> stories)
+    {
+        // Slicing can be re-run. Story ids are reassigned from scratch each time, so drop the previous
+        // pass's value questions first — a stale one would block a story it no longer describes.
+        var questions = state.Questions
+            .Where(q => !q.Id.StartsWith(ValueQuestionIdPrefix, StringComparison.Ordinal))
+            .ToList();
+
+        AddMissingReposQuestion(state, questions);
+        AddMissingValueQuestions(stories, questions);
+        return questions;
     }
 
     // Repos aren't mandatory before slicing — the user may not know them yet. When slicing proceeds
     // without any, note it as a non-blocking open question (epic-level, not tied to a story, so it never
     // blocks AcceptStoryAsync) so a human/coding agent is asked for repos later instead of the tool just
     // assuming there are none.
-    private static IReadOnlyList<OpenQuestion> WithMissingReposQuestion(EpicState state)
+    private static void AddMissingReposQuestion(EpicState state, List<OpenQuestion> questions)
     {
         if (state.Repos.Count > 0 ||
-            state.Questions.Any(q => string.Equals(q.Id, MissingReposQuestionId, StringComparison.Ordinal)))
+            questions.Any(q => string.Equals(q.Id, MissingReposQuestionId, StringComparison.Ordinal)))
         {
-            return state.Questions;
+            return;
         }
 
-        return
-        [
-            .. state.Questions,
-            new OpenQuestion
+        questions.Add(new OpenQuestion
+        {
+            Id = MissingReposQuestionId,
+            Question = "Which repository/repositories does this epic touch? Not recorded before slicing " +
+                "— ask the human, then record with noestimates_record_repos so the coding agent can " +
+                "search the code when it plans implementation.",
+        });
+    }
+
+    // The 'V' in INVEST, checked deterministically rather than left to the host model's judgement: a slice
+    // with no stated benefit is a task, not a story. Unlike the repos question these ARE story-scoped, so
+    // AcceptStoryAsync blocks until the human says who the slice is for and why it matters.
+    private static void AddMissingValueQuestions(IReadOnlyList<Story> stories, List<OpenQuestion> questions)
+    {
+        foreach (var story in stories.Where(LacksValueStatement))
+        {
+            questions.Add(new OpenQuestion
             {
-                Id = MissingReposQuestionId,
-                Question = "Which repository/repositories does this epic touch? Not recorded before slicing " +
-                    "— ask the human, then record with noestimates_record_repos so the coding agent can " +
-                    "search the code when it plans implementation.",
-            },
-        ];
+                Id = ValueQuestionIdPrefix + story.Id,
+                StoryId = story.Id,
+                Question = $"{story.Id} \"{story.Title}\" has no user value stated. Ask the human: who is " +
+                    "this slice for, and what can they do afterwards that they couldn't before? Record the " +
+                    $"answer with noestimates_refine_story(storyId:'{story.Id}', intent:'so that ...').",
+            });
+        }
+    }
+
+    /// <summary>True when a slice states no benefit — missing, blank, or just the title echoed back.</summary>
+    private static bool LacksValueStatement(Story story) =>
+        string.IsNullOrWhiteSpace(story.Intent) ||
+        string.Equals(story.Intent.Trim(), story.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<OpenQuestion> ResolveValueQuestion(
+        IReadOnlyList<OpenQuestion> questions, Story story)
+    {
+        if (LacksValueStatement(story))
+        {
+            return questions;
+        }
+
+        var id = ValueQuestionIdPrefix + story.Id;
+        return questions
+            .Select(q => string.Equals(q.Id, id, StringComparison.Ordinal) && !q.Resolved
+                ? q with { Resolved = true, Answer = story.Intent }
+                : q)
+            .ToList();
     }
 
     private static IReadOnlyList<OpenQuestion> ResolveMissingReposQuestion(IReadOnlyList<OpenQuestion> questions) =>
@@ -207,7 +260,7 @@ public sealed class PlanningService : IPlanningService
                     ? texts.Select((t, i) => new AcceptanceCriterion { Id = $"{storyId}-AC{i + 1}", Text = t }).ToList()
                     : story.AcceptanceCriteria;
 
-                return ReplaceStory(s, story with
+                var refined = story with
                 {
                     Title = title,
                     Intent = intent,
@@ -215,7 +268,11 @@ public sealed class PlanningService : IPlanningService
                     SplitSuggestions = splits,
                     AcceptanceCriteria = acs,
                     Accepted = false, // a refined story must be re-accepted
-                });
+                };
+
+                // Supplying the missing intent here IS the answer to the value question slicing raised,
+                // so close it out — otherwise the story could never be accepted despite being fixed.
+                return ReplaceStory(s, refined) with { Questions = ResolveValueQuestion(s.Questions, refined) };
             },
             cancellationToken);
     }
@@ -232,7 +289,7 @@ public sealed class PlanningService : IPlanningService
             new ExpertQuery { Repos = state.Repos, SimilarWork = state.SimilarWork },
             cancellationToken).ConfigureAwait(false);
 
-        var id = $"Q{state.Questions.Count + 1}";
+        var id = NextQuestionId(state.Questions);
         var relay = experts.Count > 0 ? $"Ask {experts[0].Name}: {question}" : null;
         var openQuestion = new OpenQuestion
         {
@@ -308,6 +365,20 @@ public sealed class PlanningService : IPlanningService
         }
 
         return afterAccept;
+    }
+
+    /// <summary>Allocates the next free <c>Q{n}</c> id. Not simply <c>Count + 1</c>: re-slicing drops the
+    /// previous pass's value questions, so the count can fall and that would reissue a live id.</summary>
+    private static string NextQuestionId(IReadOnlyList<OpenQuestion> questions)
+    {
+        var taken = questions.Select(q => q.Id).ToHashSet(StringComparer.Ordinal);
+        var n = questions.Count + 1;
+        while (taken.Contains($"Q{n}"))
+        {
+            n++;
+        }
+
+        return $"Q{n}";
     }
 
     private static Story FindStory(EpicState state, string storyId) =>

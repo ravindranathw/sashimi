@@ -22,7 +22,8 @@ public sealed record StoryArg
     [Description("The story title — keep it a single, ~1-3 day slice of work.")]
     public required string Title { get; init; }
 
-    [Description("The user-value intent ('so that ...').")]
+    [Description("The user-value intent ('so that ...'). Always set this — a story left without one gets a " +
+                 "blocking question and cannot be accepted until a human supplies the benefit.")]
     public string? Intent { get; init; }
 
     [Description("What grounded this slice: 'description', 'similar_work', 'codebase' (a deep repo dive the " +

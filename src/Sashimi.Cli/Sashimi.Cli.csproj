@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sashimi</AssemblyName>
+
+    <!-- Package as a .NET global tool so install.ps1 can install it alongside sashimi-mcp,
+         to the same tool path, giving a plain `sashimi` command. -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>sashimi</ToolCommandName>
+    <PackageId>Sashimi.Cli</PackageId>
+    <Version>0.1.0</Version>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\nupkg</PackageOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Spectre.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Core only — NOT Sashimi.Mcp. Referencing another *executable* project drags its own apphost
+         .exe/.deps.json/.runtimeconfig.json into this project's output as if they were content, which
+         broke `dotnet tool install` for this package (it got confused about which .exe was "the" tool
+         and silently failed to place the sashimi.exe shim). ServerOptions/Composition moved to
+         Sashimi.Core specifically so both executables can share them without this happening. -->
+    <ProjectReference Include="..\Sashimi.Core\Sashimi.Core.csproj" />
+  </ItemGroup>
+
+</Project>

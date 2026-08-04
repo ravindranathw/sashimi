@@ -1,8 +1,10 @@
-# no-estimates
+# sashimi
 
-![noestimates CLI](docs/images/cli.png)
+![sashimi CLI](docs/images/cli.png)
 
-A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast** — following **#NoEstimates** ( Woody Zuill, Vasco Duarte). It slices work small and consistent enough that estimation becomes unnecessary, and forecasts from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
+A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast**. Like a *sashimi* cut, every story is a thin **vertical slice** — a complete thread through all the layers it needs, thin enough and consistent enough that estimation becomes unnecessary. Forecasts come from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
+
+> The forecasting approach draws on the **#NoEstimates** body of work by **Woody Zuill** and **Vasco Duarte** — measure flow, don't estimate it.
 
 It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.csv` or `.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
 
@@ -37,7 +39,7 @@ slice.
 - `apply` — record the user's interview answers into the draft and re-judge readiness.
 - `finalize` — an **epic** (once it clears the thin-context gate) is materialized into an enriched
   ticket and handed to the pipeline at `IssueFetched` — the host then continues with the normal
-  `noestimates_*` tools. A **story** is completed as a well-formed INVEST story; there is no forecast for
+  `sashimi_*` tools. A **story** is completed as a well-formed INVEST story; there is no forecast for
   a single story. With `estimatesMode:true`, the story gets a 1–3 point estimate: a matching sibling's own
   cycle time is used directly when one was found, otherwise the median across whatever backlog history
   exists (or no points, if none does).
@@ -49,7 +51,7 @@ authored work compounds.
 
 ## How it works
 
-The host agent's LLM does the reasoning (and any codebase search); `no-estimates` provides MCP **tools**, **prompts**, and **resumable on-disk state**. A planning run moves through these phases (each tool returns the current phase and the next action so the agent self-drives):
+The host agent's LLM does the reasoning (and any codebase search); `sashimi` provides MCP **tools**, **prompts**, and **resumable on-disk state**. A planning run moves through these phases (each tool returns the current phase and the next action so the agent self-drives):
 
 ```mermaid
 flowchart TD
@@ -102,7 +104,7 @@ The tool is **not autonomous** — the host LLM does the reasoning, but it is in
 
 ## Forecasting: data gate → one reconciled forecast → sprint cut-line
 
-#NoEstimates has one currency — **story count** and **throughput** — and time only ever enters through throughput, never as a per-item estimate. The forecast runs in three moves.
+Sashimi has one currency — **story count** and **throughput** — and time only ever enters through throughput, never as a per-item estimate. The forecast runs in three moves.
 
 **1. Check the data first.** Before forecasting anything, it measures the team's throughput from a recent trailing window (last **3–6 months**) and states how much history there is, right in the plan. Thin history (≈1 month) is flagged as a **new team** and uses whatever is available as the current rate rather than fabricating a window. Idle weeks are kept, so a **bursty** flow — many zero-resolution weeks — is surfaced: that is the signal that the average lies and a sprint commitment is unsafe. The verdict is one of *Sufficient*, *NewTeamSparse*, or *Insufficient*, plus a staleness note when the newest data is old.
 
@@ -142,15 +144,15 @@ flowchart TD
 
 The reference class, throughput window, and cut-line all come from the same source as everything else — live Jira via Rovo, or the downloaded backlog export — behind `IReferenceClassProvider`, so no extra data feed is needed. The outside view is **additive**: with no comparable epics available, the forecast is a clean bottom-up range. `"how many by a date"` mode keeps the plain Monte Carlo; the reconciliation applies to the headline `"when"` forecast.
 
-> **Data note.** #NoEstimates measures scope in *stories*, not durations — so the reference class compares **story counts**, never epic calendar spans (which, on real backlogs, are dominated by idle time and say little about size).
+> **Data note.** Sashimi measures scope in *stories*, not durations — so the reference class compares **story counts**, never epic calendar spans (which, on real backlogs, are dominated by idle time and say little about size).
 
 ## Solution layout
 
 | Project | Role |
 | --- | --- |
-| `NoEstimates.Core` | All logic — ticketing, Rovo client, persistence, workflow engine, planning, experts, forecasting, export. Fully unit-tested. |
-| `NoEstimates.Mcp` | MCP **server** adapter (stdio): tools + prompts + DI composition. |
-| `NoEstimates.Cli` | Thin CLI (`noestimates`) over the same Core. Packaged as a .NET global tool (`install.ps1` installs it alongside the MCP server). |
+| `Sashimi.Core` | All logic — ticketing, Rovo client, persistence, workflow engine, planning, experts, forecasting, export. Fully unit-tested. |
+| `Sashimi.Mcp` | MCP **server** adapter (stdio): tools + prompts + DI composition. |
+| `Sashimi.Cli` | Thin CLI (`sashimi`) over the same Core. Packaged as a .NET global tool (`install.ps1` installs it alongside the MCP server). |
 | `tests/*` | xUnit suites (256 tests), plus an opt-in live-Rovo integration suite. |
 
 Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an interface, so the Core is testable without I/O and the ticketing backend is **pluggable** (`IIssueTracker` / `IPastWorkProvider` / `IReferenceClassProvider` — live Jira/Rovo and a downloaded Excel backlog today; Azure DevOps / GitHub Issues later, no Core changes).
@@ -160,8 +162,8 @@ Every external dependency (Rovo, git, filesystem, clock, RNG) sits behind an int
 Requires the .NET SDK (pinned via `global.json`; targets **net8.0**).
 
 ```bash
-dotnet build NoEstimates.sln
-dotnet test NoEstimates.sln
+dotnet build Sashimi.sln
+dotnet test Sashimi.sln
 ```
 
 ## Configuration
@@ -170,11 +172,11 @@ Set via environment variables (the MCP server and CLI read the same ones):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NOESTIMATES_STATE_ROOT` | `./.noestimates` | Where resumable state is written. |
-| `NOESTIMATES_TICKET_SOURCE` | `rovo` | `rovo` (live) or `excel` (downloaded backlog). Inferred as `excel` if `NOESTIMATES_BACKLOG_FILE` is set. |
-| `NOESTIMATES_BACKLOG_FILE` | — | Path to a Jira backlog export used in `excel` mode. `.csv` is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML. No Atlassian token needed. |
-| `NOESTIMATES_DRAFT_PREFIX` | `DRAFT` | Key prefix for brand-new items authored via the `refine` tool (e.g. `DRAFT-1`). |
-| `NOESTIMATES_AUTHORED_BACKLOG` | `<StateRoot>/authored-backlog.csv` | Where finalized authored items are appended. A separate, owned file — the source export is only ever read. |
+| `SASHIMI_STATE_ROOT` | `./.sashimi` | Where resumable state is written. |
+| `SASHIMI_TICKET_SOURCE` | `rovo` | `rovo` (live) or `excel` (downloaded backlog). Inferred as `excel` if `SASHIMI_BACKLOG_FILE` is set. |
+| `SASHIMI_BACKLOG_FILE` | — | Path to a Jira backlog export used in `excel` mode. `.csv` is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML. No Atlassian token needed. |
+| `SASHIMI_DRAFT_PREFIX` | `DRAFT` | Key prefix for brand-new items authored via the `refine` tool (e.g. `DRAFT-1`). |
+| `SASHIMI_AUTHORED_BACKLOG` | `<StateRoot>/authored-backlog.csv` | Where finalized authored items are appended. A separate, owned file — the source export is only ever read. |
 | `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. |
 | `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
 | `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
@@ -182,23 +184,23 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | `ATLASSIAN_API_TOKEN` | — | Bearer token (api_token mode). Never logged or persisted to state. |
 | `ATLASSIAN_USER_EMAIL` | — | Optional, for some endpoints. |
 
-`ATLASSIAN_API_TOKEN` is read once at startup and held in memory only — it is never written to disk or the state folder, and every Rovo request sends it over HTTPS only. OAuth mode delegates the token dance entirely to the external `mcp-remote` proxy. (The `ISecretStore`/DPAPI at-rest storage and `SecretRedactor` log-redaction classes exist in `NoEstimates.Core.Auth` but aren't wired into the running server yet — see that namespace if you're enabling them.) Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
+`ATLASSIAN_API_TOKEN` is read once at startup and held in memory only — it is never written to disk or the state folder, and every Rovo request sends it over HTTPS only. OAuth mode delegates the token dance entirely to the external `mcp-remote` proxy. (The `ISecretStore`/DPAPI at-rest storage and `SecretRedactor` log-redaction classes exist in `Sashimi.Core.Auth` but aren't wired into the running server yet — see that namespace if you're enabling them.) Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
 
 ### Install as a tool (use from any repo)
 
 To slice tickets from **any** repo without cloning this one or running `dotnet run`, install both the MCP
 server and the CLI as .NET tools and register the server once at the VS Code user level. `install.ps1`
-does the whole thing: it packs `noestimates-mcp` (the MCP server) and `noestimates` (the CLI), prompts for
+does the whole thing: it packs `sashimi-mcp` (the MCP server) and `sashimi` (the CLI), prompts for
 three things — your **backlog CSV**, a **data directory** for the backlog + planning state, and a **tool
-directory** to install into — then copies the backlog there, adds a `no-estimates` server to your VS Code
-**user** `mcp.json` (leaving your other servers untouched), and makes `noestimates` typeable from any
+directory** to install into — then copies the backlog there, adds a `sashimi` server to your VS Code
+**user** `mcp.json` (leaving your other servers untouched), and makes `sashimi` typeable from any
 terminal.
 
 ```powershell
-git clone <repo> ; cd no-estimates
+git clone <repo> ; cd sashimi
 ./install.ps1                     # prompts for the backlog CSV, a data directory, and a tool directory
 # or non-interactively:
-./install.ps1 -BacklogCsv C:\exports\jira.csv -DataDir D:\noestimates-data -ToolPath D:\noestimates-data\tools
+./install.ps1 -BacklogCsv C:\exports\jira.csv -DataDir D:\sashimi-data -ToolPath D:\sashimi-data\tools
 ```
 
 Both tools are installed with `dotnet tool install --tool-path <dir>` into the **directory you choose**,
@@ -206,9 +208,9 @@ not the default `%USERPROFILE%\.dotnet\tools` on `C:` (which many orgs lock down
 you can write to (the prompt defaults to `<DataDir>\tools`). The MCP config points at the server's **full
 path**, so it does **not** need to be on `PATH` for VS Code to find it. Requires only the .NET 8 SDK.
 
-To run `noestimates` by name from a fresh terminal, the tool directory needs to be discoverable. The
+To run `sashimi` by name from a fresh terminal, the tool directory needs to be discoverable. The
 script tries adding it to your **User PATH** first; on machines where that's locked down by policy (common
-on enterprise PCs, even without needing admin rights), it falls back to adding a `noestimates` function to
+on enterprise PCs, even without needing admin rights), it falls back to adding a `sashimi` function to
 your PowerShell `$PROFILE` instead — a plain text-file edit, not a registry/environment change, so it
 survives PATH-write restrictions. Either way it prints exactly what happened; worst case, run the CLI by
 its full path.
@@ -216,7 +218,7 @@ its full path.
 Afterwards, restart VS Code, open any repo, switch Copilot to **Agent mode**, and ask it to slice a Jira
 key (e.g. *"slice PROJ-123"*). Both installed tools are a snapshot — `install.ps1` is safe and cheap to
 re-run any time the codebase updates, and it's idempotent (re-running with the same answers just updates
-the tools and config in place). To switch backlogs later, prefer `noestimates switch-backlog <file>` over
+the tools and config in place). To switch backlogs later, prefer `sashimi switch-backlog <file>` over
 re-running the whole script — see the CLI section below.
 
 ### Use from a host agent (e.g. Claude Code)
@@ -224,11 +226,11 @@ re-running the whole script — see the CLI section below.
 ```jsonc
 {
   "mcpServers": {
-    "no-estimates": {
+    "sashimi": {
       "command": "dotnet",
-      "args": ["run", "--project", "src/NoEstimates.Mcp/NoEstimates.Mcp.csproj"],
+      "args": ["run", "--project", "src/Sashimi.Mcp/Sashimi.Mcp.csproj"],
       "env": {
-        "NOESTIMATES_STATE_ROOT": "${workspaceFolder}/.noestimates",
+        "SASHIMI_STATE_ROOT": "${workspaceFolder}/.sashimi",
         "ROVO_AUTH_MODE": "api_token",
         "ROVO_CLOUD_ID": "<atlassian-cloud-id>",
         "ATLASSIAN_API_TOKEN": "<token>"
@@ -238,13 +240,13 @@ re-running the whole script — see the CLI section below.
 }
 ```
 
-To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"NOESTIMATES_BACKLOG_FILE": "<path-to-export.csv|xlsx>"` (this implies `excel` mode); the same tools then read from the file — `.csv` is parsed as text, `.xlsx` via ClosedXML.
+To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"SASHIMI_BACKLOG_FILE": "<path-to-export.csv|xlsx>"` (this implies `excel` mode); the same tools then read from the file — `.csv` is parsed as text, `.xlsx` via ClosedXML.
 
-> **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/NoEstimates.Mcp/bin/Release/net8.0/NoEstimates.Mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
+> **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/Sashimi.Mcp/bin/Release/net8.0/Sashimi.Mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
 
 To **author** an epic/story from scratch (or refine a bare one), start with the `refine_guide` prompt and
-call `refine`. To plan an epic that already has scope, start with the `noestimates_workflow_guide` prompt
-and call `noestimates_begin`. A refined epic flows straight from `refine(action:'finalize')` into that same
+call `refine`. To plan an epic that already has scope, start with the `sashimi_workflow_guide` prompt
+and call `sashimi_begin`. A refined epic flows straight from `refine(action:'finalize')` into that same
 pipeline.
 
 ### CLI
@@ -254,27 +256,27 @@ LLM reasoning (that's judgment — "is this a thin vertical slice," "is this cri
 something a script does). Everything below needs no LLM at all:
 
 ```bash
-noestimates begin PROJ-123 [--estimates] [--backlog backlog.csv|backlog.xlsx]
-noestimates status PROJ-123
-noestimates resume PROJ-123
-noestimates list
-noestimates forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
-noestimates export PROJ-123 --format md|txt|docx|xlsx [--out path]
-noestimates switch-backlog <file.csv|file.xlsx>
-noestimates restart
+sashimi begin PROJ-123 [--estimates] [--backlog backlog.csv|backlog.xlsx]
+sashimi status PROJ-123
+sashimi resume PROJ-123
+sashimi list
+sashimi forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
+sashimi export PROJ-123 --format md|txt|docx|xlsx [--out path]
+sashimi switch-backlog <file.csv|file.xlsx>
+sashimi restart
 ```
 
 `switch-backlog` copies the given file into the data directory `install.ps1` set up, points the
-registered VS Code MCP server's `NOESTIMATES_BACKLOG_FILE` at it, and restarts the server process — the
+registered VS Code MCP server's `SASHIMI_BACKLOG_FILE` at it, and restarts the server process — the
 same effect as re-running `install.ps1`, without repacking or reinstalling anything. `restart` just bounces
 the running server process (e.g. after editing `mcp.json` by hand) without touching the backlog.
 
-Installed via `install.ps1` (see above), `noestimates` prints a banner on startup in interactive terminals
+Installed via `install.ps1` (see above), `sashimi` prints a banner on startup in interactive terminals
 (suppressed automatically when output is redirected/piped, so it won't pollute scripted output).
 
-Run `noestimates` with **no arguments** in a real terminal and it drops into an interactive REPL — keep
+Run `sashimi` with **no arguments** in a real terminal and it drops into an interactive REPL — keep
 typing commands (`status PROJ-123`, `switch-backlog file.csv`, `restart`, …) without relaunching the
-process for each one. Type `exit` or `quit` to leave, or Ctrl+C. Scripts are unaffected: `noestimates
+process for each one. Type `exit` or `quit` to leave, or Ctrl+C. Scripts are unaffected: `sashimi
 status PROJ-123` (with an explicit command) or any redirected/piped invocation still runs one-shot and
 exits with a status code, exactly as before.
 
@@ -311,17 +313,17 @@ All writes are atomic (temp file + move) and idempotent, so a crash never corrup
 ## MCP tool surface
 
 Authoring: `refine` (action-dispatched: `start` / `suggest` / `apply` / `finalize` / `status`).
-Lifecycle: `noestimates_begin`, `noestimates_status`, `noestimates_resume`, `noestimates_list`.
-Planning: `noestimates_assess_complexity`, `noestimates_find_similar_work`, `noestimates_record_repos`, `noestimates_propose_stories`, `noestimates_set_acceptance_criteria`, `noestimates_verify_criterion`, `noestimates_refine_story`, `noestimates_record_open_question`, `noestimates_recommend_answer`, `noestimates_accept_story`.
-Forecast: `noestimates_forecast`, `noestimates_estimate_points`, `noestimates_forecast_explain`.
-Export: `noestimates_export`.
-Prompts: `refine_guide`, `noestimates_workflow_guide`, `noestimates_slicing_rubric`, `noestimates_three_amigos`, `noestimates_answer_then_ask`, `noestimates_forecast_explainer`.
+Lifecycle: `sashimi_begin`, `sashimi_status`, `sashimi_resume`, `sashimi_list`.
+Planning: `sashimi_assess_complexity`, `sashimi_find_similar_work`, `sashimi_record_repos`, `sashimi_propose_stories`, `sashimi_set_acceptance_criteria`, `sashimi_verify_criterion`, `sashimi_refine_story`, `sashimi_record_open_question`, `sashimi_recommend_answer`, `sashimi_accept_story`.
+Forecast: `sashimi_forecast`, `sashimi_estimate_points`, `sashimi_forecast_explain`.
+Export: `sashimi_export`.
+Prompts: `refine_guide`, `sashimi_workflow_guide`, `sashimi_slicing_rubric`, `sashimi_three_amigos`, `sashimi_answer_then_ask`, `sashimi_forecast_explainer`.
 
 ## Live Rovo integration tests (opt-in)
 
 The integration suite no-ops unless configured:
 
 ```bash
-NOESTIMATES_IT=1 ATLASSIAN_API_TOKEN=<token> ROVO_CLOUD_ID=<id> NOESTIMATES_IT_ISSUE=PROJ-123 \
-  dotnet test tests/NoEstimates.Integration.Tests
+SASHIMI_IT=1 ATLASSIAN_API_TOKEN=<token> ROVO_CLOUD_ID=<id> SASHIMI_IT_ISSUE=PROJ-123 \
+  dotnet test tests/Sashimi.Integration.Tests
 ```

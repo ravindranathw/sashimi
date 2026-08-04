@@ -22,7 +22,9 @@ coverage*.json
 coverage*.xml
 [Cc]overage/
 
-# no-estimates runtime state (resumable plan folders) — never commit
+# sashimi runtime state (resumable plan folders) — never commit
+.sashimi/
+# legacy state root from before the rename; still present in older working copies
 .noestimates/
 
 # Secrets — never commit

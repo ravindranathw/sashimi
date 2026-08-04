@@ -1,14 +1,14 @@
 {
   "mcpServers": {
-    "no-estimates": {
+    "sashimi": {
       "command": "dotnet",
       "args": [
-        "src/NoEstimates.Mcp/bin/Release/net8.0/NoEstimates.Mcp.dll"
+        "src/Sashimi.Mcp/bin/Release/net8.0/Sashimi.Mcp.dll"
       ],
       "env": {
-        "NOESTIMATES_STATE_ROOT": ".noestimates",
-        "NOESTIMATES_TICKET_SOURCE": "excel",
-        "NOESTIMATES_BACKLOG_FILE": "samples/springxd-backlog.xlsx"
+        "SASHIMI_STATE_ROOT": ".sashimi",
+        "SASHIMI_TICKET_SOURCE": "excel",
+        "SASHIMI_BACKLOG_FILE": "samples/springxd-backlog.xlsx"
       }
     }
   }

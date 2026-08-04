@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+
+    <!-- Package as a .NET global tool so the MCP server launches by command name (`sashimi-mcp`). -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>sashimi-mcp</ToolCommandName>
+    <PackageId>Sashimi.Mcp</PackageId>
+    <Version>0.1.0</Version>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\nupkg</PackageOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sashimi.Core\Sashimi.Core.csproj" />
+  </ItemGroup>
+
+</Project>

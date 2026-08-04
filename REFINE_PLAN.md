@@ -1,22 +1,22 @@
 # `refine` — implementation plan
 
-A conversational **authoring / refinement** front-end added to the existing **no-estimates** MCP
+A conversational **authoring / refinement** front-end added to the existing **sashimi** MCP
 server. It turns a bare *"refine epic X"* or *"refine story Y"* into a well-formed, richly-scoped
 epic or story through host-driven Q&A, grounded in the existing backlog — and, for epics, hands the
-enriched result straight into no-estimates' existing slice + forecast pipeline.
+enriched result straight into sashimi' existing slice + forecast pipeline.
 
 > Decisions already locked with the user:
-> - **One MCP server.** This ships *inside* no-estimates, not as a separate "slasher" server.
-> - **One tool, named `refine`** (action-dispatched), not `noestimates_refine_*` split tools.
+> - **One MCP server.** This ships *inside* sashimi, not as a separate "slasher" server.
+> - **One tool, named `refine`** (action-dispatched), not `sashimi_refine_*` split tools.
 > - **Brand-new items get `DRAFT-1`, `DRAFT-2`… keys.**
 > - **Backlog-aware**: refinement reads the existing backlog for similar entries to suggest ideas.
 > - **Epic path → pipeline. Story path → stops at a well-formed story** (no slicing/forecast).
 
 ---
 
-## 1. Why this fits no-estimates cleanly
+## 1. Why this fits sashimi cleanly
 
-no-estimates already has a **thin-context gate**: `WorkflowTransitions.NextAction(...)` refuses to
+sashimi already has a **thin-context gate**: `WorkflowTransitions.NextAction(...)` refuses to
 slice a ticket flagged `ContextQuality.Poor` ("the ticket's context is too thin to slice from … get
 answers before proposing stories"). Today a human has to satisfy that gate manually.
 
@@ -81,17 +81,17 @@ refine(
   - **epic:** require the draft to have cleared `Poor`. Materialize an enriched `Ticket`
     (description, labels, components filled in), seed an `EpicState { Phase = IssueFetched, Ticket = … }`
     under the **same key**, append to the authored backlog, and return a handoff pointer:
-    *"ready — continue with `noestimates_assess_complexity`."* From here the **existing pipeline runs
+    *"ready — continue with `sashimi_assess_complexity`."* From here the **existing pipeline runs
     unchanged**.
   - **story:** emit the finalized INVEST story (`title`, as-a/I-want/so-that `intent`, acceptance
     criteria) + a short doc, append to the authored backlog, mark the session `Ready`. **No pipeline.**
 
 - **`status`** — Return the current session/draft and readiness verdict (also surfaced via the
-  existing `noestimates_list`).
+  existing `sashimi_list`).
 
 ---
 
-## 4. New Core module: `NoEstimates.Core/Refinement/`
+## 4. New Core module: `Sashimi.Core/Refinement/`
 
 Kept in its own namespace so refinement is cohesive and could be split into a separate server later.
 
@@ -120,7 +120,7 @@ Kept in its own namespace so refinement is cohesive and could be split into a se
 
 - **Session state:** `<StateRoot>/refine/<KEY>/session.json`, resumable and lock-guarded like epics.
 - **DRAFT keys:** `<StateRoot>/refine/.counter` (or similar) holds the allocator counter.
-- **Reading the existing backlog:** if `NOESTIMATES_BACKLOG_FILE` is configured (or a backlog is
+- **Reading the existing backlog:** if `SASHIMI_BACKLOG_FILE` is configured (or a backlog is
   found on the PC), it is read **read-only** for suggestions. **Your source export is never mutated.**
 - **Authored backlog:** finalized epics/stories are appended to a *separate*
   `<StateRoot>/authored-backlog.csv` (Key, Summary, Description, Issue Type, Status, Created, Labels,
@@ -138,13 +138,13 @@ EpicState {
   Phase   = Phase.IssueFetched,     // pipeline resumes here
   Ticket  = <enriched Ticket>,      // rich description/labels/components → clears the Poor gate
   CreatedAt/UpdatedAt = now,
-  NextAction = "Assess complexity with noestimates_assess_complexity."
+  NextAction = "Assess complexity with sashimi_assess_complexity."
 }
 ```
 
 Because every downstream phase (`assess_complexity`, `find_similar_work`, `propose_stories`, …)
 reads `state.Ticket`, seeding it directly means **no re-fetch and no pipeline changes** — the host
-agent just continues calling the existing `noestimates_*` tools. (During implementation I'll confirm
+agent just continues calling the existing `sashimi_*` tools. (During implementation I'll confirm
 `PlanningService` reads `state.Ticket` and doesn't assume a fresh tracker fetch; if it does, I'll
 route through `IWorkflowEngine.BeginAsync` with an injected snapshot instead.)
 
@@ -160,13 +160,13 @@ Produces a well-formed INVEST story and stops:
 
 ---
 
-## 8. MCP layer (`NoEstimates.Mcp`)
+## 8. MCP layer (`Sashimi.Mcp`)
 
 - **`Tools/RefineTools.cs`** — the single `refine` tool, styled like `LifecycleTools` /
   `PlanningTools` (`[McpServerToolType]` / `[McpServerTool(Name = "refine")]`), delegating to
   `RefinementService`. Returns a small view object per action (session + questions + suggestions +
   readiness + nextAction).
-- **`Prompts/RefineGuide.cs`** — a `refine_guide` prompt (peer of `noestimates_workflow_guide`) that
+- **`Prompts/RefineGuide.cs`** — a `refine_guide` prompt (peer of `sashimi_workflow_guide`) that
   instructs the host how to run the interview: the epic question ladder (goal → users → scope →
   non-goals → constraints → done-ness) vs the story ladder (role → capability → benefit → acceptance
   criteria → edge cases), the *answer-then-suggest-from-backlog* rhythm, and when to declare "enough
@@ -180,7 +180,7 @@ Produces a well-formed INVEST story and stops:
 
 ---
 
-## 9. Tests (`tests/NoEstimates.Core.Tests`, xUnit — matches the existing 256-test suite)
+## 9. Tests (`tests/Sashimi.Core.Tests`, xUnit — matches the existing 256-test suite)
 
 - `RefinementReadiness`: `Poor` epic draft → not ready; enriched draft → ready; story INVEST checks.
 - `FileSystemRefinementStore`: round-trip, atomic write, resume.
@@ -228,11 +228,11 @@ I'll keep the build green at every milestone and report progress per milestone.
 - Backlog-aware suggestions require a past-work source: in **backlog mode** the file provides it; in
   **Rovo mode** it needs a token. With neither, `suggest` degrades gracefully to "no backlog context
   available" and the interview proceeds on the user's answers alone.
-- Refinement never writes to Jira (consistent with no-estimates v1).
+- Refinement never writes to Jira (consistent with sashimi v1).
 
 ## 13. Out of scope for v1
 
 - Writing back to Jira / creating real tickets.
 - Auto-detecting `kind` from a bare name (the host passes `kind` from your phrasing).
-- A standalone "slasher" server (folded into no-estimates per your decision; the empty
+- A standalone "slasher" server (folded into sashimi per your decision; the empty
   `D:\Git\Repos\slasher` folder is left untouched).

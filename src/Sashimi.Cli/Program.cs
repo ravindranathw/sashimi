@@ -50,7 +50,7 @@ static async Task<int> RunReplAsync(CliRunner runner)
 
     while (true)
     {
-        AnsiConsole.Markup("[springgreen1]sashimi>[/] ");
+        AnsiConsole.Markup("[salmon1]sashimi>[/] ");
         var line = Console.ReadLine();
         if (line is null)
         {

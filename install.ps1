@@ -84,8 +84,16 @@ New-Item -ItemType Directory -Force -Path $DataDir  | Out-Null
 New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 
 $backlogDest = Join-Path $DataDir ([IO.Path]::GetFileName($BacklogCsv))
-Copy-Item -LiteralPath $BacklogCsv -Destination $backlogDest -Force
-Write-Host "Copied backlog to $backlogDest" -ForegroundColor Green
+# Re-running the installer usually means pointing at the backlog already sitting in the data dir, and
+# Copy-Item refuses to copy a file onto itself — so only copy when the source is somewhere else.
+$backlogSrcFull  = (Resolve-Path -LiteralPath $BacklogCsv).Path
+$backlogDestFull = [IO.Path]::GetFullPath($backlogDest)
+if ([string]::Equals($backlogSrcFull, $backlogDestFull, [StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host "Backlog already in place at $backlogDest" -ForegroundColor DarkGray
+} else {
+    Copy-Item -LiteralPath $BacklogCsv -Destination $backlogDest -Force
+    Write-Host "Copied backlog to $backlogDest" -ForegroundColor Green
+}
 
 # --- 4. Install both tools to a writable path (NOT the locked-down default profile) ---------------
 # The default `--global` location is %USERPROFILE%\.dotnet\tools on C:, which many orgs block. Install
@@ -142,6 +150,14 @@ $entry = [pscustomobject]@{
     }
 }
 $json.servers | Add-Member -NotePropertyName 'sashimi' -NotePropertyValue $entry -Force
+
+# Before the rename this server was registered as 'no-estimates', pointing at noestimates-mcp.exe. That
+# entry survives an upgrade untouched, so the host would go on spawning the old binary alongside the new
+# one — same tools, stale code, two servers. Retire it whenever we register its replacement.
+if ($json.servers.PSObject.Properties.Name -contains 'no-estimates') {
+    $json.servers.PSObject.Properties.Remove('no-estimates')
+    Write-Host "Removed the legacy 'no-estimates' entry (now registered as 'sashimi')" -ForegroundColor DarkGray
+}
 
 $json | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $mcpConfig -Encoding UTF8
 Write-Host "Registered 'sashimi' in $mcpConfig" -ForegroundColor Green

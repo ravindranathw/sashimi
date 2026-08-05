@@ -319,6 +319,25 @@ Forecast: `sashimi_forecast`, `sashimi_estimate_points`, `sashimi_forecast_expla
 Export: `sashimi_export`.
 Prompts: `refine_guide`, `sashimi_workflow_guide`, `sashimi_slicing_rubric`, `sashimi_three_amigos`, `sashimi_answer_then_ask`, `sashimi_forecast_explainer`.
 
+## VSCODE mcp.json
+
+```jsonc
+{
+  "mcpServers": {
+    "sashimi": {
+      "command": "dotnet",
+      "args": ["run", "--project", "src/Sashimi.Mcp/Sashimi.Mcp.csproj"],
+      "env": {
+        "SASHIMI_STATE_ROOT": "${workspaceFolder}/.sashimi",
+        "ROVO_AUTH_MODE": "api_token",
+        "ROVO_CLOUD_ID": "<atlassian-cloud-id>",
+        "ATLASSIAN_API_TOKEN": "<token>"
+      }
+    }
+  }
+}
+```
+![sashimi CLI](docs/images/vscode.png)
 ## Live Rovo integration tests (opt-in)
 
 The integration suite no-ops unless configured:

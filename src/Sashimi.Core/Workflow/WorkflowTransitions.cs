@@ -122,12 +122,20 @@ public static class WorkflowTransitions
 
         var tooBig = stories.Where(s => s.SizeFlag == SizeFlag.TooBig).Select(s => s.Id).ToList();
         var unknown = stories.Where(s => s.SizeFlag == SizeFlag.Unknown).Select(s => s.Id).ToList();
-        if (tooBig.Count == 0 && unknown.Count == 0)
-        {
-            return baseAction;
-        }
 
-        var notes = new List<string>();
+        var notes = new List<string>
+        {
+            // Asked at the cut, not before it: the epic-level doubts that matter most — "is this really one
+            // epic?", "is the migration in scope?" — only become visible once you try to slice, so epic
+            // refinement cannot have surfaced them. Left to the host model's initiative this gets skipped,
+            // especially by a smaller one, so it is stated here as a step rather than left to the prompt.
+            "SCOPE CHECK: now that the epic is cut, ask the human whether slicing revealed anything about " +
+            "the EPIC itself — is this really one epic or two, is anything in/out of scope that wasn't " +
+            "stated, does a decision cut across several slices? Record any of those with " +
+            "sashimi_record_open_question WITHOUT a storyId (they're epic-level). They won't block a " +
+            "story, but the forecast reports lower confidence while they're open, because they can change " +
+            "how many stories there are. Nothing came up? Ask nothing and move on.",
+        };
         if (tooBig.Count > 0)
         {
             notes.Add($"{string.Join(", ", tooBig)} flagged too_big — ASK THE HUMAN first: show them the " +

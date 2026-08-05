@@ -62,6 +62,12 @@ public static class WorkflowPrompts
           (sashimi_record_open_question(storyId:...)), then re-propose using their answer. Only if they
           don't know: leave it flagged — the story can't be accepted while the question is unresolved, so
           nothing is lost by moving on.
+        - AFTER slicing, do a SCOPE CHECK on the epic. Cutting it up is what reveals epic-level doubt —
+          "is this really one epic or two?", "is the data migration in scope?", "do four of these hinge on
+          one undecided thing?" — none of which was visible while refining the epic. Ask the human, and
+          record answers with sashimi_record_open_question and NO storyId. Epic-level questions never block
+          a story; instead the forecast reports lower confidence while they're open, because they can change
+          the story COUNT, and the count is all the forecast has. Nothing came up? Don't invent one.
         - AFTER slicing, check independence: can these ship in any order? If you can't tell from the ticket,
           ASK THE HUMAN — "does any of these have to land before another?" Don't guess, and don't invent a
           dependency graph. Record what they say against the blocked story

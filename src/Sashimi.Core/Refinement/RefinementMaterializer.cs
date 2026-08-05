@@ -66,7 +66,11 @@ public static class RefinementMaterializer
         ArgumentNullException.ThrowIfNull(draft);
 
         var acs = draft.AcceptanceCriteria
-            .Select((text, i) => new AcceptanceCriterion { Id = $"{draft.Key.Value}-AC{i + 1}", Text = text })
+            .Select((text, i) => new AcceptanceCriterion
+            {
+                Id = Slicing.StoryQuality.CriterionId(draft.Key.Value, i + 1),
+                Text = text,
+            })
             .ToList();
 
         return new Story

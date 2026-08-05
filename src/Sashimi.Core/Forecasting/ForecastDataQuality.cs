@@ -45,6 +45,16 @@ internal static class ForecastDataQuality
         return caveats;
     }
 
+    /// <summary>
+    /// The caveat for epic-scope questions still open at forecast time. This is a different kind of doubt
+    /// from a thin sample: more history can't fix it. The forecast's only input is the story COUNT, and an
+    /// unanswered "is this one epic or two?" means the count itself may be wrong — so the range is
+    /// provisional no matter how good the throughput data is.
+    /// </summary>
+    public static string ScopeQuestionCaveat(int unresolved) =>
+        $"{unresolved} epic-scope question(s) still unresolved — the story count itself may be wrong, so " +
+        "treat this range as provisional until they're answered.";
+
     public static Forecast Insufficient(ForecastMode mode, int remaining, int sampleSize) => new()
     {
         Mode = mode,

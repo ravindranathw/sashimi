@@ -84,9 +84,12 @@ public static class RefinementReadiness
             gaps.Add("No capability — what do they want to do (\"I want …\")?");
         }
 
-        if (string.IsNullOrWhiteSpace(draft.SoThat))
+        // Shared with the slicing path (StoryQuality) so "has a real benefit" means one thing across the
+        // whole tool — including rejecting a benefit that just echoes the capability back.
+        var capability = string.IsNullOrWhiteSpace(draft.IWant) ? draft.Title : draft.IWant!;
+        if (StoryQuality.LacksValueStatement(capability ?? string.Empty, draft.SoThat))
         {
-            gaps.Add("No benefit — why does it matter (\"so that …\")?");
+            gaps.Add("No benefit — why does it matter (\"so that …\")? Restating the capability isn't a benefit.");
         }
 
         if (draft.AcceptanceCriteria.Count(c => !string.IsNullOrWhiteSpace(c)) == 0)

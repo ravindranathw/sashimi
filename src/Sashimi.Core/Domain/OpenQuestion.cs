@@ -22,6 +22,16 @@ public sealed record OpenQuestion
     /// <summary>The story this question relates to, if any.</summary>
     public string? StoryId { get; init; }
 
+    /// <summary>
+    /// Whether leaving this unanswered could change the SHAPE of the plan — how many slices there are, or
+    /// where the epic's boundary sits. True by default: an epic-level question nobody has answered is a
+    /// reason for caution unless we know otherwise. Epic-level questions never block a story, but a
+    /// scope-affecting one undermines the story count, which is the forecast's only input — so forecasting
+    /// degrades confidence while any remain open. Set false for questions that matter for hand-off but
+    /// can't change the count (e.g. "which repo is this in?").
+    /// </summary>
+    public bool AffectsScope { get; init; } = true;
+
     public AnswerSource AnswerSource { get; init; } = AnswerSource.None;
 
     public string? Answer { get; init; }

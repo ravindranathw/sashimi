@@ -68,4 +68,16 @@ public class StateSerializationTests
 
         Assert.Equal(key, back);
     }
+
+    [Fact]
+    public void Question_written_before_affectsScope_existed_reads_back_as_scope_affecting()
+    {
+        // State on disk predates the field. Defaulting to true is the safe direction: an old epic-level
+        // question we know nothing about should make the forecast cautious, not silently pass.
+        const string legacy = """{"id":"Q1","question":"Is this one epic or two?","resolved":false}""";
+
+        var question = JsonSerializer.Deserialize<OpenQuestion>(legacy, StateSerialization.Options);
+
+        Assert.True(question!.AffectsScope);
+    }
 }

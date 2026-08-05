@@ -142,6 +142,33 @@ public class StoryValueQuestionTests : IDisposable
     }
 
     [Fact]
+    public async Task Sliced_stories_carry_the_epics_repos()
+    {
+        await ReadyToSliceAsync(); // records repo "shop"
+
+        var state = await _planning.ProposeStoriesAsync(Key,
+            [new StoryDraft { Title = "Add receipt email", Intent = "so that shoppers have proof of purchase" }]);
+
+        Assert.Equal("shop", Assert.Single(state.Stories[0].Repos).Name);
+    }
+
+    [Fact]
+    public async Task Repos_recorded_after_slicing_are_backfilled_onto_existing_stories()
+    {
+        await _engine.BeginAsync(Key);
+        await _planning.AssessComplexityAsync(Key, "needs_research", null);
+        await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
+
+        // Sliced before the repos were known — the common case, since propose_stories doesn't require them.
+        await _planning.ProposeStoriesAsync(Key,
+            [new StoryDraft { Title = "Add receipt email", Intent = "so that shoppers have proof of purchase" }]);
+
+        var state = await _planning.RecordReposAsync(Key, [new Repo { Name = "shop", Path = "/shop" }]);
+
+        Assert.Equal("shop", Assert.Single(state.Stories[0].Repos).Name);
+    }
+
+    [Fact]
     public async Task Question_ids_stay_unique_when_re_slicing_shrinks_the_question_list()
     {
         await ReadyToSliceAsync();

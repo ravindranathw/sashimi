@@ -71,7 +71,15 @@ public sealed class PlanningService : IPlanningService
         return _engine.AdvanceToAtLeastAsync(
             key,
             Phase.ReposRecorded,
-            s => s with { Repos = repos.ToList(), Questions = ResolveMissingReposQuestion(s.Questions) },
+            // Backfill onto any already-sliced stories too: repos are often recorded after slicing (the
+            // user didn't know them yet), and a story that kept an empty Repos list would send a coding
+            // agent looking in the wrong place.
+            s => s with
+            {
+                Repos = repos.ToList(),
+                Stories = s.Stories.Select(story => story with { Repos = repos.ToList() }).ToList(),
+                Questions = ResolveMissingReposQuestion(s.Questions),
+            },
             cancellationToken);
     }
 
@@ -98,6 +106,10 @@ public sealed class PlanningService : IPlanningService
                         SizeFlag = flag,
                         GroundedIn = draft.GroundedIn,
                         SplitSuggestions = splits,
+                        // Carry the epic's repos onto every slice: Story.Repos is what a downstream coding
+                        // agent reads to know where the work lives, and it was previously only ever
+                        // populated on the refine path, leaving sliced stories with nowhere to look.
+                        Repos = s.Repos,
                     });
                 }
 
@@ -134,6 +146,9 @@ public sealed class PlanningService : IPlanningService
         questions.Add(new OpenQuestion
         {
             Id = MissingReposQuestionId,
+            // Not scope-affecting: knowing where the code lives matters for hand-off, but it can't change
+            // how many slices the epic needs, so it must not drag the forecast's confidence down.
+            AffectsScope = false,
             Question = "Which repository/repositories does this epic touch? Not recorded before slicing " +
                 "— ask the human, then record with sashimi_record_repos so the coding agent can " +
                 "search the code when it plans implementation.",
@@ -158,10 +173,8 @@ public sealed class PlanningService : IPlanningService
         }
     }
 
-    /// <summary>True when a slice states no benefit — missing, blank, or just the title echoed back.</summary>
     private static bool LacksValueStatement(Story story) =>
-        string.IsNullOrWhiteSpace(story.Intent) ||
-        string.Equals(story.Intent.Trim(), story.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+        StoryQuality.LacksValueStatement(story.Title, story.Intent);
 
     private static IReadOnlyList<OpenQuestion> ResolveValueQuestion(
         IReadOnlyList<OpenQuestion> questions, Story story)
@@ -200,7 +213,7 @@ public sealed class PlanningService : IPlanningService
             {
                 var story = FindStory(s, storyId);
                 var acs = criteria
-                    .Select((text, i) => new AcceptanceCriterion { Id = $"{storyId}-AC{i + 1}", Text = text })
+                    .Select((text, i) => new AcceptanceCriterion { Id = StoryQuality.CriterionId(storyId, i + 1), Text = text })
                     .ToList();
                 return ReplaceStory(s, story with { AcceptanceCriteria = acs });
             },
@@ -257,7 +270,7 @@ public sealed class PlanningService : IPlanningService
                 var (flag, splits) = StoryHeuristics.Evaluate(title, intent, s.SimilarWork);
 
                 var acs = change.AcceptanceCriteria is { } texts
-                    ? texts.Select((t, i) => new AcceptanceCriterion { Id = $"{storyId}-AC{i + 1}", Text = t }).ToList()
+                    ? texts.Select((t, i) => new AcceptanceCriterion { Id = StoryQuality.CriterionId(storyId, i + 1), Text = t }).ToList()
                     : story.AcceptanceCriteria;
 
                 var refined = story with

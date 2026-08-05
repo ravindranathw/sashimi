@@ -94,6 +94,8 @@ public sealed class ForecastService : IForecastService
                 ConfidenceLevels = request.ConfidenceLevels,
             }) with { GeneratedAt = _clock.UtcNow };
 
+            howMany = WithScopeQuestionCaveat(howMany, state);
+
             return await _engine.AdvanceToAtLeastAsync(
                 key, Phase.Forecasted, s => s with { Forecast = howMany }, cancellationToken).ConfigureAwait(false);
         }
@@ -111,11 +113,13 @@ public sealed class ForecastService : IForecastService
 
         // Surface the cut-line alongside the reconciliation + data-sufficiency notes the forecaster already
         // packed into Caveats, so every exporter and the Markdown mirror show it with no extra plumbing.
-        forecast = forecast with
-        {
-            GeneratedAt = _clock.UtcNow,
-            Caveats = [.. forecast.Caveats, cutLine.Summary],
-        };
+        forecast = WithScopeQuestionCaveat(
+            forecast with
+            {
+                GeneratedAt = _clock.UtcNow,
+                Caveats = [.. forecast.Caveats, cutLine.Summary],
+            },
+            state);
 
         return await _engine.AdvanceToAtLeastAsync(
             key,
@@ -128,6 +132,27 @@ public sealed class ForecastService : IForecastService
                 SprintCutLine = cutLine,
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Degrades the forecast while epic-scope questions are open. Story-scoped questions already block
+    /// their own story at acceptance; epic-scoped ones deliberately block nothing (that would be
+    /// paralysing) and so, until now, reached nobody. The forecast is where they belong: they threaten the
+    /// story count, and the count is all the forecast has.
+    /// </summary>
+    private static Forecast WithScopeQuestionCaveat(Forecast forecast, EpicState state)
+    {
+        var unresolved = state.Questions.Count(q => q.StoryId is null && !q.Resolved && q.AffectsScope);
+        if (unresolved == 0)
+        {
+            return forecast;
+        }
+
+        return forecast with
+        {
+            LowConfidence = true,
+            Caveats = [.. forecast.Caveats, ForecastDataQuality.ScopeQuestionCaveat(unresolved)],
+        };
     }
 
     /// <summary>

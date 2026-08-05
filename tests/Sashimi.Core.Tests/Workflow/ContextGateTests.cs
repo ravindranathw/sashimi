@@ -89,14 +89,31 @@ public class ContextGateTests : IDisposable
     }
 
     [Fact]
-    public void All_ok_stories_get_plain_guidance()
+    public void All_ok_stories_still_get_the_epic_scope_check_but_no_story_nudges()
     {
         var stories = new[] { new Story { Id = "S1", Title = "Fine story", SizeFlag = SizeFlag.Ok } };
 
         var action = WorkflowTransitions.NextAction(
             Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
 
-        Assert.Equal(WorkflowTransitions.NextAction(Phase.StoriesProposed), action);
+        // Well-sized slices say nothing about whether the EPIC's boundary is right — cutting it up is
+        // exactly what surfaces that — so the scope check is asked regardless of the story flags.
+        Assert.Contains("SCOPE CHECK", action, StringComparison.Ordinal);
+        Assert.StartsWith(WorkflowTransitions.NextAction(Phase.StoriesProposed), action, StringComparison.Ordinal);
+        Assert.DoesNotContain("too_big", action, StringComparison.Ordinal);
+        Assert.DoesNotContain("unknown", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Epic_scope_check_is_scoped_to_the_stories_proposed_phase()
+    {
+        var stories = new[] { new Story { Id = "S1", Title = "Fine story", SizeFlag = SizeFlag.Ok } };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.AcceptanceCriteriaDrafted, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0,
+            stories);
+
+        Assert.DoesNotContain("SCOPE CHECK", action, StringComparison.Ordinal);
     }
 
     [Fact]

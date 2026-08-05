@@ -2,7 +2,7 @@
 
 ![sashimi CLI](docs/images/cli.png)
 
-A C#/.NET tool that turns a Jira epic into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast**. Like a *sashimi* cut, every story is a thin **vertical slice** — a complete thread through all the layers it needs, thin enough and consistent enough that estimation becomes unnecessary. Forecasts come from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
+A C#/.NET tool that turns an unrefined epic/story into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast**. Like a *sashimi* cut, every story is a thin **vertical slice** — a complete thread through all the layers it needs, thin enough and consistent enough that estimation becomes unnecessary. Forecasts come from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
 
 > The forecasting approach draws on the **#NoEstimates** body of work by **Woody Zuill** and **Vasco Duarte** — measure flow, don't estimate it.
 

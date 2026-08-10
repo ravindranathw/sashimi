@@ -453,6 +453,55 @@ public class RefinementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Convert_promotes_a_too_big_story_to_an_epic_and_finalize_then_hands_it_to_the_pipeline()
+    {
+        var engine = NewEngine();
+        var service = NewService(engine: engine);
+        var started = await service.StartAsync("Monthly close automation", RefinementKind.Story);
+        var key = started.Session.Draft.Key;
+        var applied = await service.ApplyAsync(key, new DraftPatch
+        {
+            AsA = "finance analyst",
+            IWant = "import the file, validate it, and publish the report",
+            SoThat = "the monthly cycle is fully automated",
+            AcceptanceCriteria = ["The file is imported", "The file is validated", "The report is published"],
+            Repos = [new Repo { Name = "reporting-service" }],
+            Labels = ["monthly-close"],
+        });
+        Assert.Contains(applied.Readiness.Warnings, w => w.Contains("more than one slice", StringComparison.OrdinalIgnoreCase));
+
+        var converted = await service.ConvertToEpicAsync(key);
+
+        Assert.Equal(RefinementKind.Epic, converted.Session.Draft.Kind);
+        // Carried over from the story shape rather than starting from zero.
+        Assert.Equal("the monthly cycle is fully automated", converted.Session.Draft.Goal);
+        Assert.Equal(3, converted.Session.Draft.Scope.Count);
+        Assert.Single(converted.Session.Draft.Repos);
+
+        var result = await service.FinalizeAsync(key);
+
+        Assert.True(result.HandedToPipeline);
+        Assert.Equal(RefinementKind.Epic, result.Kind);
+        var state = await engine.StatusAsync(key);
+        Assert.NotNull(state);
+        Assert.Equal(Phase.IssueFetched, state!.Phase);
+    }
+
+    [Fact]
+    public async Task Convert_is_a_no_op_when_the_draft_is_already_an_epic()
+    {
+        var service = NewService();
+        var started = await service.StartAsync("Batch job operations", RefinementKind.Epic);
+        var key = started.Session.Draft.Key;
+        await service.ApplyAsync(key, new DraftPatch { Goal = "Existing goal" });
+
+        var converted = await service.ConvertToEpicAsync(key);
+
+        Assert.Equal(RefinementKind.Epic, converted.Session.Draft.Kind);
+        Assert.Equal("Existing goal", converted.Session.Draft.Goal);
+    }
+
+    [Fact]
     public async Task Status_is_null_before_start_and_present_after()
     {
         var service = NewService();

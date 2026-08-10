@@ -73,6 +73,14 @@ public static class RefinePrompts
         - `gaps` — BLOCKING. Non-empty means keep interviewing.
         - `warnings` — NOT blocking (e.g. "no repo recorded yet"). Clear one more if reasonably easy once
           `ready` is true, but never treat these as a stop sign.
+          EXCEPTION — "reads like more than one slice": a STORY draft can turn out epic-sized once the
+          interview fills in the capability (e.g. "import AND validate AND publish the file"). Don't ignore
+          this one like the others: tell the user it looks too big for one slice and ask whether it should
+          be split. If they agree, call refine(action:'convert', key:'<KEY>') to promote the draft to an
+          epic — this carries over what's captured (title, description, repos, open questions) and seeds
+          goal/scope from the story shape — then keep interviewing as an EPIC from STEP 3 (goal/scope/etc.)
+          before finalizing into the full slicing/forecast/estimate pipeline. If they disagree, finalize as
+          a story as normal.
         - `ready` — true once: an EPIC has a real goal + scope (not just a title); a STORY has
           role + capability + benefit + at least one acceptance criterion.
 

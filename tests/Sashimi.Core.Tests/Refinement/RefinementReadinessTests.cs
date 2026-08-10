@@ -169,6 +169,50 @@ public class RefinementReadinessTests
     }
 
     [Fact]
+    public void Story_with_a_compound_capability_warns_too_big_but_still_stays_ready()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Key = IssueKey.Parse("DRAFT-2"),
+            Title = "Export monthly report",
+            AsA = "finance analyst",
+            IWant = "import the file, validate it, and publish the report",
+            SoThat = "the monthly cycle is fully automated",
+            AcceptanceCriteria = ["The file is imported"],
+            Repos = [new Repo { Name = "reporting-service" }],
+            ParentKey = IssueKey.Parse("PROJ-100"),
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.True(verdict.Ready); // never blocks — the human decides whether to convert
+        Assert.Contains(verdict.Warnings, w => w.Contains("more than one slice", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(verdict.Warnings, w => w.Contains("refine(action:'convert'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Story_with_a_simple_capability_never_warns_too_big()
+    {
+        var draft = new RefinementDraft
+        {
+            Kind = RefinementKind.Story,
+            Key = IssueKey.Parse("DRAFT-2"),
+            Title = "Export monthly report",
+            AsA = "finance analyst",
+            IWant = "export the monthly report as CSV",
+            SoThat = "I can reconcile it in my spreadsheet",
+            AcceptanceCriteria = ["A CSV download is offered on the report page"],
+            Repos = [new Repo { Name = "reporting-service" }],
+            ParentKey = IssueKey.Parse("PROJ-100"),
+        };
+
+        var verdict = RefinementReadiness.Evaluate(draft, Now);
+
+        Assert.DoesNotContain(verdict.Warnings, w => w.Contains("more than one slice", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Epic_never_warns_about_a_missing_parent_key()
     {
         var draft = new RefinementDraft

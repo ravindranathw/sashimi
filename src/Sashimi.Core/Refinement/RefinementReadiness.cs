@@ -1,3 +1,4 @@
+using Sashimi.Core.Domain;
 using Sashimi.Core.Slicing;
 
 namespace Sashimi.Core.Refinement;
@@ -102,14 +103,44 @@ public static class RefinementReadiness
             ? "Ready: a well-formed story with testable criteria — finalize to complete it."
             : "Not ready: complete the story shape (role / capability / benefit / criteria).";
 
+        var warnings = CommonWarnings(draft);
+        AddTooBigWarning(draft, warnings);
+
         return new ReadinessVerdict
         {
             Ready = ready,
             ContextQuality = ContextQuality.Unknown,
             Gaps = gaps,
-            Warnings = CommonWarnings(draft),
+            Warnings = warnings,
             Summary = summary,
         };
+    }
+
+    /// <summary>
+    /// Reuses the same compound-capability heuristic the epic slicer applies to proposed stories, so a
+    /// story refined directly — never sliced from an epic — gets the same "this reads like more than one
+    /// slice" signal instead of silently finalizing as a single oversized story with no forecast or
+    /// estimates. Non-blocking: the human can still finalize as-is, or convert to an epic
+    /// (refine(action:'convert')) and let the full slicing/forecast/estimate pipeline size it properly.
+    /// </summary>
+    private static void AddTooBigWarning(RefinementDraft draft, List<string> warnings)
+    {
+        var capability = string.IsNullOrWhiteSpace(draft.IWant) ? draft.Title : draft.IWant;
+        if (string.IsNullOrWhiteSpace(capability))
+        {
+            return;
+        }
+
+        var (flag, splits) = StoryHeuristics.Evaluate(capability, draft.SoThat, similarWork: []);
+        if (flag != SizeFlag.TooBig)
+        {
+            return;
+        }
+
+        var splitHint = splits.Count > 0 ? $" Possible split: {string.Join(" / ", splits)}." : "";
+        warnings.Add("This reads like more than one slice (compound capability) — consider " +
+            $"refine(action:'convert', key:'{draft.Key.Value}') to promote it to an epic and run the full " +
+            "slicing/forecast/estimate pipeline instead of finalizing it as a single story." + splitHint);
     }
 
     /// <summary>Non-blocking nudges shared by epics and stories — never gate <see cref="ReadinessVerdict.Ready"/>.</summary>

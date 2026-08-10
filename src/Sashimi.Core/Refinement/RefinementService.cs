@@ -210,6 +210,48 @@ public sealed class RefinementService
         };
     }
 
+    /// <summary>
+    /// Promotes a story-kind draft to an epic. A ticket's own tracker type otherwise locks a session into
+    /// <see cref="RefinementKind.Story"/> for its whole life (see <see cref="ResolveKind"/>), which left no
+    /// way forward when the interview revealed a "story" was really epic-sized: finalize would only ever
+    /// complete it as one oversized story with no forecast, slicing, or estimates. This carries over what
+    /// was already captured (title, description, repos, open questions, QA log) and seeds the epic-specific
+    /// fields from the story shape — the benefit becomes the goal, and the acceptance criteria (or the
+    /// capability, if none yet) seed scope — so the interview doesn't restart from zero. A no-op if the
+    /// draft is already an epic.
+    /// </summary>
+    public async Task<RefinementView> ConvertToEpicAsync(IssueKey key, CancellationToken cancellationToken = default)
+    {
+        await using var _ = await _store.AcquireLockAsync(key, cancellationToken).ConfigureAwait(false);
+        var session = await LoadOrThrowAsync(key, cancellationToken).ConfigureAwait(false);
+        var draft = session.Draft;
+
+        if (draft.Kind == RefinementKind.Epic)
+        {
+            return View(session, resumed: false);
+        }
+
+        var seededScope = draft.AcceptanceCriteria.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+        if (seededScope.Count == 0 && !string.IsNullOrWhiteSpace(draft.IWant))
+        {
+            seededScope.Add(draft.IWant!.Trim());
+        }
+
+        var converted = draft with
+        {
+            Kind = RefinementKind.Epic,
+            Goal = string.IsNullOrWhiteSpace(draft.Goal) ? draft.SoThat : draft.Goal,
+            Scope = draft.Scope.Count > 0 ? draft.Scope : seededScope,
+            Description = string.IsNullOrWhiteSpace(draft.Description)
+                ? RefinementMaterializer.ComposeStoryNarrative(draft)
+                : draft.Description,
+        };
+
+        var updated = session with { Draft = converted, UpdatedAt = _clock.UtcNow };
+        await _store.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+        return View(updated, resumed: false);
+    }
+
     public Task<IReadOnlyList<RefinementSummary>> ListAsync(CancellationToken cancellationToken = default) =>
         _store.ListAsync(cancellationToken);
 

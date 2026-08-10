@@ -137,6 +137,31 @@ public class RefineToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Convert_promotes_a_too_big_story_and_finalize_then_hands_it_to_the_pipeline()
+    {
+        var started = await RefineTools.RefineAsync(_service, "start", target: "Monthly close automation", kind: "story");
+        var key = JsonDocument.Parse(Json(started)).RootElement.GetProperty("key").GetString()!;
+
+        var applied = await RefineTools.RefineAsync(
+            _service, "apply", key: key,
+            asA: "finance analyst", iWant: "import the file, validate it, and publish the report",
+            soThat: "the monthly cycle is fully automated",
+            acceptanceCriteria: ["The file is imported", "The file is validated", "The report is published"],
+            labels: ["monthly-close"]);
+        Assert.Contains("more than one slice", Json(applied));
+
+        var converted = await RefineTools.RefineAsync(_service, "convert", key: key);
+        Assert.Contains("\"kind\":\"Epic\"", Json(converted));
+
+        var finalized = await RefineTools.RefineAsync(_service, "finalize", key: key);
+        Assert.Contains("\"handedToPipeline\":true", Json(finalized));
+
+        var state = await _engine.StatusAsync(IssueKey.Parse(key));
+        Assert.NotNull(state);
+        Assert.Equal(Phase.IssueFetched, state!.Phase);
+    }
+
+    [Fact]
     public async Task Status_for_unknown_key_reports_not_existing()
     {
         var result = await RefineTools.RefineAsync(_service, "status", key: "DRAFT-99");

@@ -22,6 +22,9 @@ public static class RefineTools
                 "apply: key + field params to record interview answers — ASK the human for 'repos', never " +
                 "assume; 'openQuestions' replaces the whole list; 'parentKey' only if 'warnings' says it's " +
                 "missing (usually auto-detected).\n" +
+                "convert: key. Promotes a story draft to an epic when it turns out too big for one slice " +
+                "(see 'warnings' for the too_big nudge) — carries over what was captured and continues into " +
+                "the full slicing/forecast/estimate pipeline on finalize. No-op if already an epic.\n" +
                 "finalize: epic -> hands to the sashimi_* slicing pipeline; story -> completes it " +
                 "(auto-assigns 1-3 points from a completed sibling when estimatesMode is on and one exists).\n" +
                 "status: key.\n" +
@@ -103,6 +106,9 @@ public static class RefineTools
                 };
                 return View(await refinement.ApplyAsync(RequireKey(key), patch, cancellationToken).ConfigureAwait(false));
 
+            case "convert":
+                return View(await refinement.ConvertToEpicAsync(RequireKey(key), cancellationToken).ConfigureAwait(false));
+
             case "finalize":
                 var result = await refinement
                     .FinalizeAsync(RequireKey(key), estimatesMode, force, cancellationToken).ConfigureAwait(false);
@@ -114,7 +120,7 @@ public static class RefineTools
 
             default:
                 throw new ArgumentException(
-                    $"Unknown action '{action}'. Use start, suggest, apply, finalize, or status.");
+                    $"Unknown action '{action}'. Use start, suggest, apply, convert, finalize, or status.");
         }
     }
 

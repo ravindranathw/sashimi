@@ -98,6 +98,7 @@ public sealed class PlanningService : IPlanningService
                 foreach (var draft in stories)
                 {
                     var (flag, splits) = StoryHeuristics.Evaluate(draft.Title, draft.Intent, s.SimilarWork);
+                    var (looksLayerOnly, layer) = StoryHeuristics.EvaluateShape(draft.Title, draft.Intent);
                     built.Add(new Story
                     {
                         Id = $"S{index++}",
@@ -106,6 +107,8 @@ public sealed class PlanningService : IPlanningService
                         SizeFlag = flag,
                         GroundedIn = draft.GroundedIn,
                         SplitSuggestions = splits,
+                        LooksLayerOnly = looksLayerOnly,
+                        Layer = layer,
                         // Carry the epic's repos onto every slice: Story.Repos is what a downstream coding
                         // agent reads to know where the work lives, and it was previously only ever
                         // populated on the refine path, leaving sliced stories with nowhere to look.
@@ -268,6 +271,7 @@ public sealed class PlanningService : IPlanningService
                 var title = change.Title ?? story.Title;
                 var intent = change.Intent ?? story.Intent;
                 var (flag, splits) = StoryHeuristics.Evaluate(title, intent, s.SimilarWork);
+                var (looksLayerOnly, layer) = StoryHeuristics.EvaluateShape(title, intent);
 
                 var acs = change.AcceptanceCriteria is { } texts
                     ? texts.Select((t, i) => new AcceptanceCriterion { Id = StoryQuality.CriterionId(storyId, i + 1), Text = t }).ToList()
@@ -279,6 +283,8 @@ public sealed class PlanningService : IPlanningService
                     Intent = intent,
                     SizeFlag = flag,
                     SplitSuggestions = splits,
+                    LooksLayerOnly = looksLayerOnly,
+                    Layer = layer,
                     AcceptanceCriteria = acs,
                     Accepted = false, // a refined story must be re-accepted
                 };

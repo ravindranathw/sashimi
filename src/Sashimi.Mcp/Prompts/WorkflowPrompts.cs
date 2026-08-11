@@ -110,7 +110,10 @@ public static class WorkflowPrompts
 
         WRONG: slicing by layer ("all REST endpoints" as one story, "the UI" as another) — a single-layer
         story is a TASK, not a slice; a user can't observe it alone. Fix: collapse the layer-pieces of one
-        capability into a single vertical slice.
+        capability into a single vertical slice. The tool flags a candidate horizontal slice as
+        looksLayerOnly (with the layer named) after propose_stories/refine_story — treat it the same as
+        too_big/unknown: ASK THE HUMAN whether it's really the whole capability before accepting it, unless
+        it's genuinely a single-layer surface on its own (e.g. an API-only integration point).
 
         TOO BIG — split if any apply:
         - Title uses "and" / "then" / "plus", or lists more than one capability.

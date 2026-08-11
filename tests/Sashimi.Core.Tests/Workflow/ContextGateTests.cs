@@ -102,6 +102,35 @@ public class ContextGateTests : IDisposable
         Assert.StartsWith(WorkflowTransitions.NextAction(Phase.StoriesProposed), action, StringComparison.Ordinal);
         Assert.DoesNotContain("too_big", action, StringComparison.Ordinal);
         Assert.DoesNotContain("unknown", action, StringComparison.Ordinal);
+        Assert.DoesNotContain("single architecture layer", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LayerOnly_story_steers_to_asking_whether_it_spans_layers()
+    {
+        var stories = new[]
+        {
+            new Story { Id = "S1", Title = "Fine story", SizeFlag = SizeFlag.Ok },
+            new Story { Id = "S2", Title = "Build the REST API", SizeFlag = SizeFlag.Ok, LooksLayerOnly = true, Layer = "API" },
+        };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
+
+        Assert.Contains("S2", action, StringComparison.Ordinal);
+        Assert.Contains("single architecture layer", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LayerOnly_nudge_is_scoped_to_the_stories_proposed_phase()
+    {
+        var stories = new[] { new Story { Id = "S1", Title = "Build the REST API", LooksLayerOnly = true, Layer = "API" } };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.AcceptanceCriteriaDrafted, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0,
+            stories);
+
+        Assert.Equal(WorkflowTransitions.NextAction(Phase.AcceptanceCriteriaDrafted), action);
     }
 
     [Fact]

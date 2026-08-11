@@ -68,6 +68,8 @@ public sealed record StateView
             Points = st.Points,
             Accepted = st.Accepted,
             SplitSuggestions = st.SplitSuggestions,
+            LooksLayerOnly = st.LooksLayerOnly,
+            Layer = st.Layer,
             AcceptanceCriteria = st.AcceptanceCriteria
                 .Select(ac => new CriterionView { Id = ac.Id, Text = ac.Text, Status = ac.Status.ToString(), VerifiedBy = ac.VerifiedBy })
                 .ToList(),
@@ -150,6 +152,13 @@ public sealed record StoryView
     public bool Accepted { get; init; }
 
     public IReadOnlyList<string> SplitSuggestions { get; init; } = [];
+
+    /// <summary>True when the title/intent names only one architecture layer rather than a cross-layer,
+    /// customer-observable capability — the horizontal-slice anti-pattern. Non-blocking.</summary>
+    public bool LooksLayerOnly { get; init; }
+
+    /// <summary>Which layer was named, when <see cref="LooksLayerOnly"/> is true (e.g. "API", "UI").</summary>
+    public string? Layer { get; init; }
 
     public IReadOnlyList<CriterionView> AcceptanceCriteria { get; init; } = [];
 }

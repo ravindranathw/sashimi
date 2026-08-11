@@ -55,6 +55,15 @@ public sealed record Story
     /// <summary>Suggested smaller stories when <see cref="SizeFlag"/> is <see cref="SizeFlag.TooBig"/>.</summary>
     public IReadOnlyList<string> SplitSuggestions { get; init; } = [];
 
+    /// <summary>True when the title/intent names only one architecture layer (e.g. "the REST API", "the
+    /// database schema") rather than a cross-layer, customer-observable capability — the horizontal-slice
+    /// anti-pattern sashimi_slicing_rubric warns against. Heuristic and non-blocking: ask the human whether
+    /// it's genuinely complete as-is or needs to pair with another layer to be end-to-end.</summary>
+    public bool LooksLayerOnly { get; init; }
+
+    /// <summary>Which architecture layer was named, when <see cref="LooksLayerOnly"/> is true (e.g. "API", "UI", "data", "service").</summary>
+    public string? Layer { get; init; }
+
     public IReadOnlyList<AcceptanceCriterion> AcceptanceCriteria { get; init; } = [];
 
     /// <summary>Repositories relevant to this story, so a downstream coding agent knows where to look.</summary>

@@ -77,4 +77,38 @@ public class StoryHeuristicsTests
 
         Assert.Null(StoryHeuristics.MedianCycleDays([noCycle]));
     }
+
+    [Theory]
+    [InlineData("Build the REST API for job status", null, "API")]
+    [InlineData("Add an endpoint for job status", "so that other services can poll it", "API")]
+    [InlineData("Rework the UI for the job list", null, "UI")]
+    [InlineData("Add a database migration for job history", null, "data")]
+    [InlineData("Refactor the repository layer for jobs", null, "service")]
+    public void Single_layer_title_looks_layer_only(string title, string? intent, string expectedLayer)
+    {
+        var (looksLayerOnly, layer) = StoryHeuristics.EvaluateShape(title, intent);
+
+        Assert.True(looksLayerOnly);
+        Assert.Equal(expectedLayer, layer);
+    }
+
+    [Fact]
+    public void Title_spanning_two_layers_is_not_flagged_as_layer_only()
+    {
+        var (looksLayerOnly, layer) = StoryHeuristics.EvaluateShape(
+            "Add the REST API and the UI for launching a job", intent: null);
+
+        Assert.False(looksLayerOnly);
+        Assert.Null(layer);
+    }
+
+    [Fact]
+    public void Title_with_no_layer_language_is_not_flagged_as_layer_only()
+    {
+        var (looksLayerOnly, layer) = StoryHeuristics.EvaluateShape(
+            "Let operators launch a job with parameters", intent: "so that they can start ad-hoc runs");
+
+        Assert.False(looksLayerOnly);
+        Assert.Null(layer);
+    }
 }

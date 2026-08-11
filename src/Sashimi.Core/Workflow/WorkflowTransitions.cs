@@ -122,6 +122,7 @@ public static class WorkflowTransitions
 
         var tooBig = stories.Where(s => s.SizeFlag == SizeFlag.TooBig).Select(s => s.Id).ToList();
         var unknown = stories.Where(s => s.SizeFlag == SizeFlag.Unknown).Select(s => s.Id).ToList();
+        var layerOnly = stories.Where(s => s.LooksLayerOnly).Select(s => s.Id).ToList();
 
         var notes = new List<string>
         {
@@ -151,6 +152,15 @@ public static class WorkflowTransitions
                       "HUMAN first whether they know comparable past work or roughly how big this runs. " +
                       "Record the question against the story (sashimi_record_open_question(storyId:...)). " +
                       "Only if they don't know: leave it flagged — it can't be accepted unresolved.");
+        }
+
+        if (layerOnly.Count > 0)
+        {
+            notes.Add($"{string.Join(", ", layerOnly)} looks confined to a single architecture layer, not a " +
+                      "cross-layer vertical slice (see sashimi_slicing_rubric) — ASK THE HUMAN: is this " +
+                      "really the whole user-observable capability, or does it need to pair with another " +
+                      "layer to be end-to-end? Non-blocking: if it's genuinely complete as-is (e.g. an " +
+                      "API-only integration point), leave it as is.");
         }
 
         return baseAction + " " + string.Join(" ", notes);

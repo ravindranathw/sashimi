@@ -88,6 +88,41 @@ public class PlanningServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Propose_stories_flags_a_single_layer_title_as_layer_only()
+    {
+        await _engine.BeginAsync(Key);
+        await _planning.AssessComplexityAsync(Key, "needs_research", null);
+        await _planning.FindSimilarWorkAsync(Key, new FindSimilarWorkRequest());
+        await _planning.RecordReposAsync(Key, [new Repo { Name = "shop", Path = "/shop" }]);
+
+        var state = await _planning.ProposeStoriesAsync(Key,
+        [
+            new StoryDraft { Title = "Add cart page", Intent = "so that shoppers can review items" },
+            new StoryDraft { Title = "Build the REST API for checkout", Intent = "so that clients can integrate" },
+        ]);
+
+        Assert.False(state.Stories[0].LooksLayerOnly);
+        Assert.True(state.Stories[1].LooksLayerOnly);
+        Assert.Equal("API", state.Stories[1].Layer);
+    }
+
+    [Fact]
+    public async Task Refine_recomputes_layer_only_flag()
+    {
+        var state = await WalkToStoriesProposedAsync();
+        Assert.False(state.Stories[0].LooksLayerOnly);
+        await _planning.SetAcceptanceCriteriaAsync(Key, "S1", ["works"]);
+        await _planning.VerifyCriterionAsync(Key, "S1", "S1-AC1", AcceptanceStatus.Verified, "Dev");
+
+        var refined = await _planning.RefineStoryAsync(Key, "S1",
+            new StoryChange { Title = "Rework the UI for the cart page" });
+
+        var s1 = refined.Stories.Single(s => s.Id == "S1");
+        Assert.True(s1.LooksLayerOnly);
+        Assert.Equal("UI", s1.Layer);
+    }
+
+    [Fact]
     public async Task Propose_stories_without_repos_skips_the_gate_and_notes_an_open_question()
     {
         await _engine.BeginAsync(Key);

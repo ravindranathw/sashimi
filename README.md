@@ -346,3 +346,7 @@ The integration suite no-ops unless configured:
 SASHIMI_IT=1 ATLASSIAN_API_TOKEN=<token> ROVO_CLOUD_ID=<id> SASHIMI_IT_ISSUE=PROJ-123 \
   dotnet test tests/Sashimi.Integration.Tests
 ```
+
+## License
+
+[MIT](LICENSE) — use it, fork it, ship it; just keep the copyright notice.

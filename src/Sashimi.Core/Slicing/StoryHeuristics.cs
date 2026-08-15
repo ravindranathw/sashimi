@@ -10,8 +10,17 @@ namespace Sashimi.Core.Slicing;
 /// </summary>
 public static class StoryHeuristics
 {
-    private static readonly string[] Conjunctions =
-        [" and ", " & ", ",", " then ", "/", " plus ", " as well as "];
+    // "/" was dropped: it fires on things that have nothing to do with split scope ("read/write access",
+    // "pass/fail", ticket-key-adjacent slashes) far more often than it signals a real story boundary.
+    private static readonly string[] WordConjunctions =
+        [" and ", " & ", " then ", " plus ", " as well as "];
+
+    private const string ListComma = ",";
+
+    // Used only once a story is already flagged, to suggest split fragments — a comma is a fine split
+    // point in an already-oversized title even though it's too weak a signal to help DECIDE too-big
+    // on its own (see the comma handling in Evaluate).
+    private static readonly string[] SplitSeparators = [.. WordConjunctions, ListComma];
 
     /// <summary>The day count above which past work is considered "long" and slicing should be stricter.</summary>
     public const double LongCycleDays = 3.0;
@@ -37,8 +46,17 @@ public static class StoryHeuristics
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
 
-        var text = $" {title} {intent} ".ToLowerInvariant();
-        var conjunctionCount = Conjunctions.Sum(c => CountOccurrences(text, c));
+        // Compound SCOPE is a property of what the story DOES (the title/capability) — not of why it's
+        // wanted. A "so that…" value clause routinely reads "…so shoppers can view and pay for items"
+        // without meaning two stories, so intent never feeds the too-big signal, only the title does.
+        var text = $" {title} ".ToLowerInvariant();
+        var wordConjunctionCount = WordConjunctions.Sum(c => CountOccurrences(text, c));
+
+        // A bare comma is a weak signal alone — appositives and trailing clauses ("Add X, which does Y")
+        // use commas without splitting scope. Only count commas once a real conjunction word is already
+        // present, i.e. it reads as a list ("A, B, and C"), not an aside.
+        var commaCount = wordConjunctionCount > 0 ? CountOccurrences(text, ListComma) : 0;
+        var conjunctionCount = wordConjunctionCount + commaCount;
 
         // If comparable past work tends to run long, even a single conjunction is enough to flag.
         var median = MedianCycleDays(similarWork);
@@ -63,13 +81,30 @@ public static class StoryHeuristics
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
 
-        var text = $" {title} {intent} ".ToLowerInvariant();
+        var titleText = $" {title} ".ToLowerInvariant();
+        var combinedText = $" {title} {intent} ".ToLowerInvariant();
         var hitGroups = LayerGroups
-            .Where(g => g.Value.Any(term => text.Contains(term, StringComparison.Ordinal)))
+            .Where(g => HasLayerSignal(g.Value, titleText, combinedText))
             .Select(g => g.Key)
             .ToList();
 
         return hitGroups.Count == 1 ? (true, hitGroups[0]) : (false, null);
+    }
+
+    /// <summary>
+    /// A term naming the layer in the TITLE — what the story claims to be about — is a strong signal on
+    /// its own. A term appearing only in the intent/value clause is weaker (one passing word shouldn't
+    /// decide it — e.g. "so the API stays responsive" on an otherwise unrelated title), so that case
+    /// needs two-or-more distinct terms from the same group before it counts.
+    /// </summary>
+    private static bool HasLayerSignal(string[] terms, string titleText, string combinedText)
+    {
+        if (terms.Any(t => titleText.Contains(t, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        return terms.Count(t => combinedText.Contains(t, StringComparison.Ordinal)) >= 2;
     }
 
     /// <summary>Median cycle time of the samples in days, or null when none have a cycle time.</summary>
@@ -93,7 +128,7 @@ public static class StoryHeuristics
     private static IReadOnlyList<string> SuggestSplits(string title)
     {
         var parts = title.Split(
-            Conjunctions,
+            SplitSeparators,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         return parts.Length > 1 ? parts : [];

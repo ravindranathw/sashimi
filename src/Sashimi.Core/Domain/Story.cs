@@ -64,6 +64,16 @@ public sealed record Story
     /// <summary>Which architecture layer was named, when <see cref="LooksLayerOnly"/> is true (e.g. "API", "UI", "data", "service").</summary>
     public string? Layer { get; init; }
 
+    /// <summary>True once a human has been asked about <see cref="SizeFlag"/> (too_big/unknown) and decided
+    /// to keep the story as-is. Suppresses the repeat nudge in <see cref="Workflow.WorkflowTransitions"/> —
+    /// without this, the same flag re-asks every turn even after the human already answered it. Reset to
+    /// false whenever <see cref="Title"/>/<see cref="Intent"/> actually change, since new text deserves a
+    /// fresh judgment rather than inheriting a stale dismissal.</summary>
+    public bool SizeFlagAcknowledged { get; init; }
+
+    /// <summary>Same as <see cref="SizeFlagAcknowledged"/>, but for <see cref="LooksLayerOnly"/>.</summary>
+    public bool LayerOnlyAcknowledged { get; init; }
+
     public IReadOnlyList<AcceptanceCriterion> AcceptanceCriteria { get; init; } = [];
 
     /// <summary>Repositories relevant to this story, so a downstream coding agent knows where to look.</summary>

@@ -179,6 +179,22 @@ public static class PlanningTools
         StateView.FromState(await planning
             .AcceptStoryAsync(IssueKey.Parse(issueKey), storyId, force, cancellationToken).ConfigureAwait(false));
 
+    [McpServerTool(Name = "sashimi_acknowledge_story")]
+    [Description("Record that a human confirmed a story's size_flag (too_big/unknown) or layer_only nudge " +
+                 "is fine as-is — stops that specific nudge repeating on this story. Does not change the " +
+                 "flag itself, and does not unblock accept; use only after actually asking the human, per " +
+                 "the next-action guidance. Pass sizeFlag and/or layerOnly (at least one must be true).")]
+    public static async Task<StateView> AcknowledgeStoryAsync(
+        IPlanningService planning,
+        string issueKey,
+        string storyId,
+        bool sizeFlag = false,
+        bool layerOnly = false,
+        CancellationToken cancellationToken = default) =>
+        StateView.FromState(await planning
+            .AcknowledgeStoryAsync(IssueKey.Parse(issueKey), storyId, sizeFlag, layerOnly, cancellationToken)
+            .ConfigureAwait(false));
+
     private static AcceptanceStatus ParseStatus(string status) => status.ToLowerInvariant() switch
     {
         "verified" => AcceptanceStatus.Verified,

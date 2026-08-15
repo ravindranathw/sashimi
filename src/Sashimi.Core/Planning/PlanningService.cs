@@ -273,6 +273,11 @@ public sealed class PlanningService : IPlanningService
                 var (flag, splits) = StoryHeuristics.Evaluate(title, intent, s.SimilarWork);
                 var (looksLayerOnly, layer) = StoryHeuristics.EvaluateShape(title, intent);
 
+                // The text actually changed → its flags deserve a fresh human judgment, not a dismissal
+                // that was granted to different wording. Unchanged text keeps whatever was acknowledged.
+                var textChanged = !string.Equals(title, story.Title, StringComparison.Ordinal) ||
+                                   !string.Equals(intent, story.Intent, StringComparison.Ordinal);
+
                 var acs = change.AcceptanceCriteria is { } texts
                     ? texts.Select((t, i) => new AcceptanceCriterion { Id = StoryQuality.CriterionId(storyId, i + 1), Text = t }).ToList()
                     : story.AcceptanceCriteria;
@@ -287,6 +292,8 @@ public sealed class PlanningService : IPlanningService
                     Layer = layer,
                     AcceptanceCriteria = acs,
                     Accepted = false, // a refined story must be re-accepted
+                    SizeFlagAcknowledged = textChanged ? false : story.SizeFlagAcknowledged,
+                    LayerOnlyAcknowledged = textChanged ? false : story.LayerOnlyAcknowledged,
                 };
 
                 // Supplying the missing intent here IS the answer to the value question slicing raised,
@@ -384,6 +391,29 @@ public sealed class PlanningService : IPlanningService
         }
 
         return afterAccept;
+    }
+
+    public Task<EpicState> AcknowledgeStoryAsync(
+        IssueKey key, string storyId, bool sizeFlag, bool layerOnly, CancellationToken cancellationToken = default)
+    {
+        if (!sizeFlag && !layerOnly)
+        {
+            throw new ArgumentException("At least one of sizeFlag/layerOnly must be true.", nameof(sizeFlag));
+        }
+
+        return _engine.UpdateAsync(
+            key,
+            s =>
+            {
+                var story = FindStory(s, storyId);
+                var acknowledged = story with
+                {
+                    SizeFlagAcknowledged = story.SizeFlagAcknowledged || sizeFlag,
+                    LayerOnlyAcknowledged = story.LayerOnlyAcknowledged || layerOnly,
+                };
+                return ReplaceStory(s, acknowledged);
+            },
+            cancellationToken);
     }
 
     /// <summary>Allocates the next free <c>Q{n}</c> id. Not simply <c>Count + 1</c>: re-slicing drops the

@@ -122,6 +122,34 @@ public class ContextGateTests : IDisposable
     }
 
     [Fact]
+    public void Acknowledged_tooBig_story_is_excluded_from_the_nudge()
+    {
+        var stories = new[]
+        {
+            new Story { Id = "S1", Title = "Big story", SizeFlag = SizeFlag.TooBig, SizeFlagAcknowledged = true },
+        };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
+
+        Assert.DoesNotContain("too_big", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Acknowledged_layerOnly_story_is_excluded_from_the_nudge()
+    {
+        var stories = new[]
+        {
+            new Story { Id = "S1", Title = "Build the REST API", LooksLayerOnly = true, Layer = "API", LayerOnlyAcknowledged = true },
+        };
+
+        var action = WorkflowTransitions.NextAction(
+            Phase.StoriesProposed, estimatesMode: false, ContextQuality.Adequate, openQuestionCount: 0, stories);
+
+        Assert.DoesNotContain("single architecture layer", action, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LayerOnly_nudge_is_scoped_to_the_stories_proposed_phase()
     {
         var stories = new[] { new Story { Id = "S1", Title = "Build the REST API", LooksLayerOnly = true, Layer = "API" } };

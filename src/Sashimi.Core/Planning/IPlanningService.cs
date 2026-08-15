@@ -41,4 +41,10 @@ public interface IPlanningService
 
     Task<EpicState> AcceptStoryAsync(
         IssueKey key, string storyId, bool force, CancellationToken cancellationToken = default);
+
+    /// <summary>Records that a human has been asked about a story's size/shape flag and chosen to keep it
+    /// as-is, so the next-action nudge stops repeating it. Does not change the flag itself — only
+    /// whether it's still surfaced as an open nudge.</summary>
+    Task<EpicState> AcknowledgeStoryAsync(
+        IssueKey key, string storyId, bool sizeFlag, bool layerOnly, CancellationToken cancellationToken = default);
 }

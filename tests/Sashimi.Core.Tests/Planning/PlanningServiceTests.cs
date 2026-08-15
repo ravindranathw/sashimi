@@ -263,6 +263,49 @@ public class PlanningServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Acknowledge_story_sets_the_flag_and_survives_a_non_text_refine()
+    {
+        var state = await WalkToStoriesProposedAsync();
+        Assert.Equal(SizeFlag.TooBig, state.Stories.Single(s => s.Id == "S2").SizeFlag);
+
+        var acknowledged = await _planning.AcknowledgeStoryAsync(Key, "S2", sizeFlag: true, layerOnly: false);
+        var s2 = acknowledged.Stories.Single(s => s.Id == "S2");
+        Assert.True(s2.SizeFlagAcknowledged);
+        Assert.False(s2.LayerOnlyAcknowledged);
+
+        // RefineStoryAsync requires the epic at/past AcceptanceCriteriaDrafted.
+        await _planning.SetAcceptanceCriteriaAsync(Key, "S2", ["works"]);
+        await _planning.VerifyCriterionAsync(Key, "S2", "S2-AC1", AcceptanceStatus.Verified, "Dev");
+
+        // Refining acceptance criteria only (no title/intent change) must not clear the acknowledgment.
+        var refined = await _planning.RefineStoryAsync(Key, "S2", new StoryChange { AcceptanceCriteria = ["still works"] });
+        Assert.True(refined.Stories.Single(s => s.Id == "S2").SizeFlagAcknowledged);
+    }
+
+    [Fact]
+    public async Task Refining_the_title_clears_a_stale_acknowledgment()
+    {
+        await WalkToStoriesProposedAsync();
+        await _planning.AcknowledgeStoryAsync(Key, "S2", sizeFlag: true, layerOnly: false);
+        await _planning.SetAcceptanceCriteriaAsync(Key, "S2", ["works"]);
+        await _planning.VerifyCriterionAsync(Key, "S2", "S2-AC1", AcceptanceStatus.Verified, "Dev");
+
+        // New wording deserves a fresh judgment, not an inherited dismissal from the old text.
+        var refined = await _planning.RefineStoryAsync(Key, "S2", new StoryChange { Title = "Add payment" });
+
+        Assert.False(refined.Stories.Single(s => s.Id == "S2").SizeFlagAcknowledged);
+    }
+
+    [Fact]
+    public async Task Acknowledge_requires_at_least_one_flag()
+    {
+        await WalkToStoriesProposedAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => _planning.AcknowledgeStoryAsync(Key, "S2", sizeFlag: false, layerOnly: false));
+    }
+
+    [Fact]
     public async Task Unknown_story_id_throws()
     {
         await WalkToStoriesProposedAsync();

@@ -70,6 +70,8 @@ public sealed record StateView
             SplitSuggestions = st.SplitSuggestions,
             LooksLayerOnly = st.LooksLayerOnly,
             Layer = st.Layer,
+            SizeFlagAcknowledged = st.SizeFlagAcknowledged,
+            LayerOnlyAcknowledged = st.LayerOnlyAcknowledged,
             AcceptanceCriteria = st.AcceptanceCriteria
                 .Select(ac => new CriterionView { Id = ac.Id, Text = ac.Text, Status = ac.Status.ToString(), VerifiedBy = ac.VerifiedBy })
                 .ToList(),
@@ -159,6 +161,13 @@ public sealed record StoryView
 
     /// <summary>Which layer was named, when <see cref="LooksLayerOnly"/> is true (e.g. "API", "UI").</summary>
     public string? Layer { get; init; }
+
+    /// <summary>True once a human has confirmed the size flag is fine as-is — the next-action nudge for
+    /// it stops repeating.</summary>
+    public bool SizeFlagAcknowledged { get; init; }
+
+    /// <summary>Same as <see cref="SizeFlagAcknowledged"/>, but for <see cref="LooksLayerOnly"/>.</summary>
+    public bool LayerOnlyAcknowledged { get; init; }
 
     public IReadOnlyList<CriterionView> AcceptanceCriteria { get; init; } = [];
 }

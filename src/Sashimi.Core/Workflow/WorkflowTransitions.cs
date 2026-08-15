@@ -120,9 +120,11 @@ public static class WorkflowTransitions
             return baseAction;
         }
 
-        var tooBig = stories.Where(s => s.SizeFlag == SizeFlag.TooBig).Select(s => s.Id).ToList();
-        var unknown = stories.Where(s => s.SizeFlag == SizeFlag.Unknown).Select(s => s.Id).ToList();
-        var layerOnly = stories.Where(s => s.LooksLayerOnly).Select(s => s.Id).ToList();
+        // Acknowledged stories are excluded: the human has already been asked about that specific flag
+        // and chosen to keep the story as-is, so repeating the same nudge every turn would just be noise.
+        var tooBig = stories.Where(s => s.SizeFlag == SizeFlag.TooBig && !s.SizeFlagAcknowledged).Select(s => s.Id).ToList();
+        var unknown = stories.Where(s => s.SizeFlag == SizeFlag.Unknown && !s.SizeFlagAcknowledged).Select(s => s.Id).ToList();
+        var layerOnly = stories.Where(s => s.LooksLayerOnly && !s.LayerOnlyAcknowledged).Select(s => s.Id).ToList();
 
         var notes = new List<string>
         {
@@ -143,7 +145,9 @@ public static class WorkflowTransitions
                       "tool's splitSuggestions and ask if it's really separate capabilities or one slice that " +
                       "just spans layers. Record the question against the story " +
                       "(sashimi_record_open_question(storyId:...)), then re-propose/refine with their " +
-                      "answer. Only if they don't know: leave it flagged — it can't be accepted unresolved.");
+                      "answer. If they confirm it's fine as one slice, call " +
+                      "sashimi_acknowledge_story(storyId:..., sizeFlag:true) so this stops repeating — " +
+                      "otherwise leave it flagged; it can't be accepted unresolved.");
         }
 
         if (unknown.Count > 0)
@@ -151,7 +155,9 @@ public static class WorkflowTransitions
             notes.Add($"{string.Join(", ", unknown)} flagged unknown (no historical grounding) — ASK THE " +
                       "HUMAN first whether they know comparable past work or roughly how big this runs. " +
                       "Record the question against the story (sashimi_record_open_question(storyId:...)). " +
-                      "Only if they don't know: leave it flagged — it can't be accepted unresolved.");
+                      "If they confirm the size is fine, call " +
+                      "sashimi_acknowledge_story(storyId:..., sizeFlag:true) so this stops repeating — " +
+                      "otherwise leave it flagged; it can't be accepted unresolved.");
         }
 
         if (layerOnly.Count > 0)
@@ -160,7 +166,8 @@ public static class WorkflowTransitions
                       "cross-layer vertical slice (see sashimi_slicing_rubric) — ASK THE HUMAN: is this " +
                       "really the whole user-observable capability, or does it need to pair with another " +
                       "layer to be end-to-end? Non-blocking: if it's genuinely complete as-is (e.g. an " +
-                      "API-only integration point), leave it as is.");
+                      "API-only integration point), call " +
+                      "sashimi_acknowledge_story(storyId:..., layerOnly:true) so this stops repeating.");
         }
 
         return baseAction + " " + string.Join(" ", notes);

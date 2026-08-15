@@ -186,7 +186,23 @@ Set via environment variables (the MCP server and CLI read the same ones):
 
 `ATLASSIAN_API_TOKEN` is read once at startup and held in memory only — it is never written to disk or the state folder, and every Rovo request sends it over HTTPS only. OAuth mode delegates the token dance entirely to the external `mcp-remote` proxy. (The `ISecretStore`/DPAPI at-rest storage and `SecretRedactor` log-redaction classes exist in `Sashimi.Core.Auth` but aren't wired into the running server yet — see that namespace if you're enabling them.) Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
 
-### Install as a tool (use from any repo)
+### Quick install (no git clone, no .NET SDK)
+
+`install-lite.ps1` is a standalone installer script — download and run it on a bare Windows machine,
+nothing else required:
+
+```powershell
+irm https://raw.githubusercontent.com/ravindranathw/sashimi/master/install-lite.ps1 -OutFile install-lite.ps1
+./install-lite.ps1                # prompts for the backlog CSV, a data directory, and a tool directory
+```
+
+It downloads a prebuilt, **self-contained** win-x64 release (the .NET 8 runtime is bundled inside
+`sashimi.exe` / `sashimi-mcp.exe`, so nothing needs to be installed first), extracts both exes, then does
+everything `install.ps1` does below — registers the VS Code `mcp.json` entry and makes `sashimi` typeable
+from a terminal. Safe and cheap to re-run any time a new release comes out (`-Version <tag>` to pin one,
+or `-Zip <path>` to install from an already-downloaded/offline zip).
+
+### Install from source (use from any repo)
 
 To slice tickets from **any** repo without cloning this one or running `dotnet run`, install both the MCP
 server and the CLI as .NET tools and register the server once at the VS Code user level. `install.ps1`
@@ -194,7 +210,8 @@ does the whole thing: it packs `sashimi-mcp` (the MCP server) and `sashimi` (the
 three things — your **backlog CSV**, a **data directory** for the backlog + planning state, and a **tool
 directory** to install into — then copies the backlog there, adds a `sashimi` server to your VS Code
 **user** `mcp.json` (leaving your other servers untouched), and makes `sashimi` typeable from any
-terminal.
+terminal. Use this path instead of the quick install above if you want to build from source (e.g. to run
+unreleased changes) — it requires the .NET 8 SDK.
 
 ```powershell
 git clone <repo> ; cd sashimi
@@ -242,7 +259,7 @@ re-running the whole script — see the CLI section below.
 
 To drive the server from a downloaded backlog instead of Rovo, drop the Atlassian/Rovo `env` entries and set `"SASHIMI_BACKLOG_FILE": "<path-to-export.csv|xlsx>"` (this implies `excel` mode); the same tools then read from the file — `.csv` is parsed as text, `.xlsx` via ClosedXML.
 
-> **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/Sashimi.Mcp/bin/Release/net8.0/Sashimi.Mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
+> **stdout is the MCP channel.** `dotnet run` prints build/restore output (e.g. offline-NuGet `NU1900` warnings) to stdout on launch, which corrupts the JSON-RPC stream and drops the connection. For a stable server, **build once and point the config at the compiled DLL** — `dotnet build -c Release`, then `"args": ["src/Sashimi.Mcp/bin/Release/net8.0/sashimi-mcp.dll"]` — so launch does zero MSBuild work. Server logs go to stderr, which is fine.
 
 To **author** an epic/story from scratch (or refine a bare one), start with the `refine_guide` prompt and
 call `refine`. To plan an epic that already has scope, start with the `sashimi_workflow_guide` prompt

@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AssemblyName>sashimi-mcp</AssemblyName>
 
     <!-- Package as a .NET global tool so the MCP server launches by command name (`sashimi-mcp`). -->
     <PackAsTool>true</PackAsTool>

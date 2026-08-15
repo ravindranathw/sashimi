@@ -3,7 +3,7 @@
     "sashimi": {
       "command": "dotnet",
       "args": [
-        "src/Sashimi.Mcp/bin/Release/net8.0/Sashimi.Mcp.dll"
+        "src/Sashimi.Mcp/bin/Release/net8.0/sashimi-mcp.dll"
       ],
       "env": {
         "SASHIMI_STATE_ROOT": ".sashimi",

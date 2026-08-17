@@ -25,7 +25,7 @@ it, not after the sprint blows through the estimate.
 > opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates
 > — still never hours.
 
-> The forecasting approach draws on the **#NoEstimates** body of work by **Woody Zuill** and **Vasco Duarte** — measure flow, don't estimate it.
+> The forecasting approach draws on the **#NoEstimates** body of work initiated by **Woody Zuill**, **Vasco Duarte**, and **Neil Killick** — who connected over Twitter in October 2012 and grew it into a movement — measure flow, don't estimate it.
 
 It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.csv` or `.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
 

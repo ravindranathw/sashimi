@@ -4,11 +4,13 @@
 
 ## The problem
 
-Sprint commitments get built on a number nobody actually trusts: an hour or story-point estimate for work
-that hasn't really been scoped yet, on an epic too vague to size honestly. Teams don't miss dates because
-they're bad at estimating — they miss because the **unit is wrong** (hours don't add up reliably across
-unknown unknowns) and the **input is wrong** (a vague epic gets guessed at before anyone has actually cut
-it into real, shippable pieces). By the time that shows up, it's a blown sprint, not a cheap early signal.
+Sprint commitments get built on a number nobody actually trusts: a story-point estimate for work that
+hasn't really been scoped yet, on an epic too vague to size honestly. Teams don't miss dates because
+they're bad at estimating — they miss because the **unit is wrong** (a point is a consensus guess from
+planning poker, not a measurement; it drifts sprint to sprint, doesn't compare across teams, and still
+has to be converted back to a date through velocity) and the **input is wrong** (a vague epic gets each
+of its pieces guessed at before anyone has actually cut it into real, shippable pieces). By the time that
+shows up, it's a blown sprint, not a cheap early signal.
 
 ## The pitch
 

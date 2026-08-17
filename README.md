@@ -2,13 +2,32 @@
 
 ![sashimi CLI](docs/images/cli.png)
 
-A C#/.NET tool that turns an unrefined epic/story into a set of **right-sized stories** and an **empirical, probabilistic delivery forecast**. Like a *sashimi* cut, every story is a thin **vertical slice** — a complete thread through all the layers it needs, thin enough and consistent enough that estimation becomes unnecessary. Forecasts come from historical flow (story-count throughput + cycle time of similar past work) instead of guessing hours.
+## The problem
+
+Sprint commitments get built on a number nobody actually trusts: an hour or story-point estimate for work
+that hasn't really been scoped yet, on an epic too vague to size honestly. Teams don't miss dates because
+they're bad at estimating — they miss because the **unit is wrong** (hours don't add up reliably across
+unknown unknowns) and the **input is wrong** (a vague epic gets guessed at before anyone has actually cut
+it into real, shippable pieces). By the time that shows up, it's a blown sprint, not a cheap early signal.
+
+## The pitch
+
+Sashimi replaces the guess with two things forecasting tools rarely combine. First, it forces every epic
+into thin, **vertical slices** — each story a complete thread through the system, not a partial layer —
+so "how big is this" stops being a judgment call on a paragraph of prose. Second, it forecasts delivery
+from **actual historical flow**, cross-checked two ways at once: how many stories *you* cut this epic
+into, versus how many stories *comparable, already-completed epics* actually needed. Most tools do one or
+the other. When Sashimi's two views disagree by 2× or more, that's not averaged away — it's the earliest,
+cheapest signal that the epic is under-scoped, surfaced **before** a sprint commitment is built on top of
+it, not after the sprint blows through the estimate.
+
+> **No hours, ever.** Forecasts are empirically measured probability ranges (P50/P85/P95), not guesses. An
+> opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates
+> — still never hours.
 
 > The forecasting approach draws on the **#NoEstimates** body of work by **Woody Zuill** and **Vasco Duarte** — measure flow, don't estimate it.
 
 It runs as an **MCP server** driven by a host coding agent (Claude Code / GitHub Copilot / any MCP client) and as a thin **CLI** over the same core. It reads tickets from one of two sources: **read-only** through the secure **Atlassian Rovo MCP server**, or from a **downloaded Jira backlog export** (`.csv` or `.xlsx`) when you have no token or no Rovo access. In v1 it does **not** write to Jira — it **exports** the finished plan to Markdown / plain text / Word / Excel.
-
-> **No hours, ever.** Forecasts are probability ranges (P50/P85/P95). An opt-in `--estimates` mode assigns a small **1–3 points** per story for orgs not ready to drop estimates — still never hours.
 
 ## Authoring & refinement (the `refine` tool)
 

@@ -125,6 +125,37 @@ public class McpConfigManagerTests : IDisposable
     }
 
     [Fact]
+    public void TryReadRegisteredEnv_returns_null_when_no_mcp_config_exists()
+    {
+        var manager = new McpConfigManager(_mcpConfigPath);
+
+        Assert.Null(manager.TryReadRegisteredEnv());
+    }
+
+    [Fact]
+    public void TryReadRegisteredEnv_returns_null_when_no_sashimi_server_is_registered()
+    {
+        File.WriteAllText(_mcpConfigPath, """{ "servers": { "some-other-server": { "env": {} } } }""");
+        var manager = new McpConfigManager(_mcpConfigPath);
+
+        Assert.Null(manager.TryReadRegisteredEnv());
+    }
+
+    [Fact]
+    public void TryReadRegisteredEnv_returns_the_registered_env_block()
+    {
+        WriteMcpConfig();
+        var manager = new McpConfigManager(_mcpConfigPath);
+
+        var env = manager.TryReadRegisteredEnv();
+
+        Assert.NotNull(env);
+        Assert.Equal(_stateDir, env["SASHIMI_STATE_ROOT"]);
+        Assert.Equal("excel", env["SASHIMI_TICKET_SOURCE"]);
+        Assert.Equal(Path.Combine(_dataDir, "old-backlog.csv"), env["SASHIMI_BACKLOG_FILE"]);
+    }
+
+    [Fact]
     public void Restart_fails_when_no_mcp_config_registered()
     {
         var manager = new McpConfigManager(_mcpConfigPath);

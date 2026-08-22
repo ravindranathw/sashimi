@@ -193,7 +193,7 @@ Set via environment variables (the MCP server and CLI read the same ones):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `SASHIMI_STATE_ROOT` | `./.sashimi` | Where resumable state is written. |
+| `SASHIMI_STATE_ROOT` | `./.sashimi` | Where resumable state is written. The **CLI** falls back further: if unset, it reads the data directory `install.ps1`/`install-lite.ps1` registered for the VS Code MCP server, so a standalone `sashimi list`/`status` (run outside VS Code) sees the same planning runs the host agent does, instead of an empty `./.sashimi` in whatever directory you happened to run it from. |
 | `SASHIMI_TICKET_SOURCE` | `rovo` | `rovo` (live) or `excel` (downloaded backlog). Inferred as `excel` if `SASHIMI_BACKLOG_FILE` is set. |
 | `SASHIMI_BACKLOG_FILE` | — | Path to a Jira backlog export used in `excel` mode. `.csv` is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML. No Atlassian token needed. |
 | `SASHIMI_DRAFT_PREFIX` | `DRAFT` | Key prefix for brand-new items authored via the `refine` tool (e.g. `DRAFT-1`). |

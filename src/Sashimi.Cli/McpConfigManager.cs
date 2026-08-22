@@ -75,6 +75,39 @@ public sealed class McpConfigManager
         return 0;
     }
 
+    /// <summary>
+    /// Reads the env block of the registered 'sashimi' server, if one exists — used by Program.cs to
+    /// default a standalone CLI invocation (run outside VS Code, so it has no SASHIMI_STATE_ROOT of its
+    /// own) to whatever install.ps1/install-lite.ps1 last registered, so 'sashimi list'/'status'/etc. see
+    /// the same data the host agent does. Returns null rather than throwing when there's no config yet
+    /// (e.g. a fresh checkout being run via 'dotnet run', which should keep its own ./.sashimi default).
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? TryReadRegisteredEnv()
+    {
+        if (!File.Exists(_mcpConfigPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var json = JsonNode.Parse(File.ReadAllText(_mcpConfigPath))?.AsObject();
+            var env = json?["servers"]?["sashimi"]?["env"]?.AsObject();
+            if (env is null)
+            {
+                return null;
+            }
+
+            return env
+                .Where(kv => kv.Value is not null)
+                .ToDictionary(kv => kv.Key, kv => kv.Value!.GetValue<string>(), StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public int Restart(TextWriter output, TextWriter error)
     {
         if (!TryLoadServer(error, out _, out var server))

@@ -8,6 +8,13 @@ using Spectre.Console;
 
 Banner.PrintIfInteractive();
 
+// A standalone `sashimi` invocation (outside VS Code) has no SASHIMI_STATE_ROOT of its own — without
+// this, ServerOptions.FromEnvironment() silently defaults to ./.sashimi under the current directory,
+// which is almost never where install.ps1/install-lite.ps1 actually put the data. Default to whatever
+// is registered for the MCP server instead, so 'sashimi list'/'status' see the same planning runs the
+// host agent does. Explicit env vars (e.g. set by hand, or by a script) always win.
+ApplyRegisteredMcpDefaults();
+
 // The CLI shares the MCP server's composition root so both adapters run identical Core logic.
 var options = ServerOptions.FromEnvironment();
 
@@ -71,6 +78,33 @@ static async Task<int> RunReplAsync(CliRunner runner)
 
         await runner.RunAsync(ReplTokenizer.Tokenize(line), Console.Out, Console.Error);
         Console.WriteLine();
+    }
+}
+
+static void ApplyRegisteredMcpDefaults()
+{
+    if (Environment.GetEnvironmentVariable("SASHIMI_STATE_ROOT") is not null)
+    {
+        return;
+    }
+
+    var registered = new McpConfigManager().TryReadRegisteredEnv();
+    if (registered is null)
+    {
+        return;
+    }
+
+    foreach (var key in new[] { "SASHIMI_STATE_ROOT", "SASHIMI_BACKLOG_FILE", "SASHIMI_TICKET_SOURCE" })
+    {
+        if (registered.TryGetValue(key, out var value) && Environment.GetEnvironmentVariable(key) is null)
+        {
+            Environment.SetEnvironmentVariable(key, value);
+        }
+    }
+
+    if (!Console.IsOutputRedirected && registered.TryGetValue("SASHIMI_STATE_ROOT", out var stateRoot))
+    {
+        Console.Error.WriteLine($"(using data directory registered in VS Code: {stateRoot} — set SASHIMI_STATE_ROOT to override)");
     }
 }
 

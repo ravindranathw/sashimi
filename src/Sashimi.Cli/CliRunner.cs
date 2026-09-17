@@ -53,6 +53,7 @@ public sealed class CliRunner
                 "forecast" => await ForecastAsync(args, output),
                 "export" => await ExportAsync(args, output),
                 "switch-backlog" => await SwitchBacklogAsync(args, output, error),
+                "config" => await ConfigAsync(args, output, error),
                 "restart" => _mcpConfig.Restart(output, error),
                 "stop" => _mcpConfig.Restart(output, error),
                 _ => Unknown(args[0], error),
@@ -156,6 +157,51 @@ public sealed class CliRunner
         return await _mcpConfig.SwitchBacklogAsync(file, output, error);
     }
 
+    private async Task<int> ConfigAsync(string[] args, TextWriter output, TextWriter error)
+    {
+        var sub = args.Skip(1).FirstOrDefault();
+        switch (sub?.ToLowerInvariant())
+        {
+            case "list":
+            case null:
+                return _mcpConfig.ConfigList(output, error);
+
+            case "get":
+                var getKey = args.Skip(2).FirstOrDefault();
+                if (getKey is null)
+                {
+                    error.WriteLine("error: config get requires a key, e.g. sashimi config get SASHIMI_STATE_ROOT");
+                    return 1;
+                }
+
+                return _mcpConfig.ConfigGet(getKey, output, error);
+
+            case "set":
+                var setArgs = args.Skip(2).ToArray();
+                if (setArgs.Length < 2)
+                {
+                    error.WriteLine("error: config set requires a key and a value, e.g. sashimi config set SASHIMI_DRAFT_PREFIX FOO");
+                    return 1;
+                }
+
+                return await _mcpConfig.ConfigSetAsync(setArgs[0], setArgs[1], output, error);
+
+            case "unset":
+                var unsetKey = args.Skip(2).FirstOrDefault();
+                if (unsetKey is null)
+                {
+                    error.WriteLine("error: config unset requires a key, e.g. sashimi config unset SASHIMI_DRAFT_PREFIX");
+                    return 1;
+                }
+
+                return await _mcpConfig.ConfigUnsetAsync(unsetKey, output, error);
+
+            default:
+                error.WriteLine($"error: unknown config subcommand '{sub}'. Use list, get, set, or unset.");
+                return 2;
+        }
+    }
+
     private static int Unknown(string command, TextWriter error)
     {
         error.WriteLine($"error: unknown command '{command}'. Run with --help for usage.");
@@ -205,6 +251,10 @@ public sealed class CliRunner
         output.WriteLine("  sashimi forecast <KEY> [--mode when|howmany] [--target <ISO date>]");
         output.WriteLine("  sashimi export <KEY> --format md|txt|docx|xlsx [--out <path>]");
         output.WriteLine("  sashimi switch-backlog <file.csv|file.xlsx>");
+        output.WriteLine("  sashimi config list");
+        output.WriteLine("  sashimi config get <KEY>");
+        output.WriteLine("  sashimi config set <KEY> <VALUE>");
+        output.WriteLine("  sashimi config unset <KEY>");
         output.WriteLine("  sashimi restart");
         output.WriteLine("  sashimi stop");
         output.WriteLine();
@@ -215,6 +265,12 @@ public sealed class CliRunner
         output.WriteLine("backlog file, stopping the running server first so it releases the old file (it");
         output.WriteLine("relaunches automatically on the next tool call). 'restart'/'stop' just bounce the");
         output.WriteLine("running server process on their own — same effect, no config change.");
+        output.WriteLine();
+        output.WriteLine("config edits the same registered server's environment directly (SASHIMI_STATE_ROOT,");
+        output.WriteLine("SASHIMI_TICKET_SOURCE, SASHIMI_BACKLOG_FILE, SASHIMI_DRAFT_PREFIX,");
+        output.WriteLine("SASHIMI_AUTHORED_BACKLOG, ROVO_AUTH_MODE, ROVO_TRANSPORT, ROVO_ENDPOINT,");
+        output.WriteLine("ROVO_CLOUD_ID, ATLASSIAN_API_TOKEN, ATLASSIAN_USER_EMAIL) and restarts the server so");
+        output.WriteLine("the change takes effect. Requires install.ps1/install-lite.ps1 to have run first.");
         output.WriteLine();
         output.WriteLine("Story slicing and three-amigos refinement are driven by an MCP host agent.");
     }

@@ -202,10 +202,12 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
 | `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
 | `ROVO_CLOUD_ID` | — | Atlassian cloud id to scope reads to. |
-| `ATLASSIAN_API_TOKEN` | — | Bearer token (api_token mode). Never logged or persisted to state. |
+| `ATLASSIAN_API_TOKEN` | — | Bearer token (api_token mode). Never logged; see below for how it's stored at rest. |
 | `ATLASSIAN_USER_EMAIL` | — | Optional, for some endpoints. |
 
-`ATLASSIAN_API_TOKEN` is read once at startup and held in memory only — it is never written to disk or the state folder, and every Rovo request sends it over HTTPS only. OAuth mode delegates the token dance entirely to the external `mcp-remote` proxy. (The `ISecretStore`/DPAPI at-rest storage and `SecretRedactor` log-redaction classes exist in `Sashimi.Core.Auth` but aren't wired into the running server yet — see that namespace if you're enabling them.) Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
+`ATLASSIAN_API_TOKEN` is held in memory only for the life of the process, and every Rovo request sends it over HTTPS only. OAuth mode delegates the token dance entirely to the external `mcp-remote` proxy. `SecretRedactor` (`Sashimi.Core.Auth`) scrubs it from logs/error text wherever that's wired in.
+
+For *at-rest* storage (across restarts, without hand-editing `mcp.json`), use `sashimi config set/get/list/unset` (see [CLI](#cli) below) instead of pasting the token into `mcp.json`'s `env` block. `sashimi config set ATLASSIAN_API_TOKEN <token>` writes it to `<StateRoot>/secrets/`, encrypted with Windows DPAPI (current-user scope) via `Sashimi.Core.Auth.DpapiSecretStore` — never to `mcp.json`, which stays plaintext-token-free. `ServerOptions.FromEnvironment()` reads the `ATLASSIAN_API_TOKEN` env var first and falls back to this store, so both the MCP server and the standalone CLI pick it up the same way. On non-Windows, `FileSecretStore` is used instead (base64 only, not encrypted — Windows is the supported target for at-rest secrets). Connectivity to Rovo is **lazy** — the server starts without a token; only Jira-reading tools require one.
 
 ### Quick install (no git clone, no .NET SDK)
 
@@ -301,6 +303,10 @@ sashimi list
 sashimi forecast PROJ-123 [--mode when|howmany] [--target 2026-09-01]
 sashimi export PROJ-123 --format md|txt|docx|xlsx [--out path]
 sashimi switch-backlog <file.csv|file.xlsx>
+sashimi config list
+sashimi config get <KEY>
+sashimi config set <KEY> <VALUE>
+sashimi config unset <KEY>
 sashimi restart
 ```
 
@@ -308,6 +314,13 @@ sashimi restart
 registered VS Code MCP server's `SASHIMI_BACKLOG_FILE` at it, and restarts the server process — the
 same effect as re-running `install.ps1`, without repacking or reinstalling anything. `restart` just bounces
 the running server process (e.g. after editing `mcp.json` by hand) without touching the backlog.
+
+`config` edits the same registered server's environment directly — any of `SASHIMI_STATE_ROOT`,
+`SASHIMI_TICKET_SOURCE`, `SASHIMI_BACKLOG_FILE`, `SASHIMI_DRAFT_PREFIX`, `SASHIMI_AUTHORED_BACKLOG`,
+`ROVO_AUTH_MODE`, `ROVO_TRANSPORT`, `ROVO_ENDPOINT`, `ROVO_CLOUD_ID`, `ATLASSIAN_API_TOKEN`, or
+`ATLASSIAN_USER_EMAIL` — then restarts the server so the change takes effect. `ATLASSIAN_API_TOKEN` is
+treated specially: `config set`/`unset` route it through the at-rest secret store described above instead
+of `mcp.json`, and `config get`/`list` only ever report whether it's `(set)`, never the value itself.
 
 Installed via `install.ps1` (see above), `sashimi` prints a banner on startup in interactive terminals
 (suppressed automatically when output is redirected/piped, so it won't pollute scripted output).

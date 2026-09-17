@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Sashimi.Core.Auth;
 
 namespace Sashimi.Cli;
 
@@ -13,6 +15,31 @@ namespace Sashimi.Cli;
 /// </summary>
 public sealed class McpConfigManager
 {
+    /// <summary>Every environment variable <see cref="Composition.ServerOptions.FromEnvironment"/> reads —
+    /// the only keys 'sashimi config' will touch, so a typo'd key can't sit silently unused in the env block.</summary>
+    public static readonly IReadOnlyList<string> KnownConfigKeys =
+    [
+        "SASHIMI_STATE_ROOT",
+        "SASHIMI_TICKET_SOURCE",
+        "SASHIMI_BACKLOG_FILE",
+        "SASHIMI_DRAFT_PREFIX",
+        "SASHIMI_AUTHORED_BACKLOG",
+        "ROVO_AUTH_MODE",
+        "ROVO_TRANSPORT",
+        "ROVO_ENDPOINT",
+        "ROVO_CLOUD_ID",
+        "ATLASSIAN_API_TOKEN",
+        "ATLASSIAN_USER_EMAIL",
+    ];
+
+    /// <summary>Keys whose value is a credential. Never stored in mcp.json and never echoed back in
+    /// 'list'/'get' output — 'config set' routes these into <see cref="SecretStoreFactory"/> instead
+    /// (Windows DPAPI, current-user scope), so the plaintext never sits in the MCP host's config file.</summary>
+    private static readonly HashSet<string> SecretConfigKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ATLASSIAN_API_TOKEN",
+    };
+
     private readonly string _mcpConfigPath;
 
     public McpConfigManager(string? mcpConfigPath = null)
@@ -117,6 +144,157 @@ public sealed class McpConfigManager
 
         RestartServerProcess(server["command"]?.GetValue<string>(), output);
         return 0;
+    }
+
+    /// <summary>Prints every known config key and its current value ('(not set)'/'(set)' for secrets —
+    /// the secret's plaintext is never read back, only whether one is stored).</summary>
+    public int ConfigList(TextWriter output, TextWriter error)
+    {
+        if (!TryLoadServer(error, out _, out var server))
+        {
+            return 1;
+        }
+
+        var env = server["env"]?.AsObject();
+        foreach (var key in KnownConfigKeys)
+        {
+            output.WriteLine($"{key,-24} {DisplayValue(key, env)}");
+        }
+
+        return 0;
+    }
+
+    public int ConfigGet(string key, TextWriter output, TextWriter error)
+    {
+        if (!ValidateKnownKey(key, error) || !TryLoadServer(error, out _, out var server))
+        {
+            return 1;
+        }
+
+        output.WriteLine(DisplayValue(key, server["env"]?.AsObject()));
+        return 0;
+    }
+
+    /// <summary>Sets one config key. A secret key (<see cref="SecretConfigKeys"/>) is written to the
+    /// at-rest secret store instead of mcp.json's plaintext env block, and any legacy plaintext value
+    /// already sitting there is scrubbed. Either way the running process is bounced afterward — a stdio
+    /// MCP server only reads its environment once, at launch.</summary>
+    public async Task<int> ConfigSetAsync(string key, string value, TextWriter output, TextWriter error)
+    {
+        if (!ValidateKnownKey(key, error) || !TryLoadServer(error, out var json, out var server))
+        {
+            return 1;
+        }
+
+        var env = server["env"]?.AsObject();
+
+        if (SecretConfigKeys.Contains(key))
+        {
+            var stateRoot = TryGetStateRoot(env);
+            if (stateRoot is null)
+            {
+                error.WriteLine(
+                    $"error: SASHIMI_STATE_ROOT is not registered in {_mcpConfigPath} yet — run install.ps1 " +
+                    "first, or 'sashimi config set SASHIMI_STATE_ROOT <path>', before storing a secret " +
+                    "(it needs somewhere to encrypt the value at rest).");
+                return 1;
+            }
+
+            await SecretStoreFactory.Create(stateRoot).StoreAsync(key, value);
+
+            // Defense in depth: scrub a legacy plaintext value (e.g. hand-edited per the older README
+            // instructions) now that the real value lives in the secret store instead.
+            if (env is not null && env.Remove(key))
+            {
+                await SaveAsync(json);
+            }
+
+            output.WriteLine(
+                $"Stored {key} securely under {SecretStoreFactory.SecretsDirectory(stateRoot)} " +
+                "(DPAPI-encrypted, current-user scope) — it is never written to mcp.json.");
+            RestartServerProcess(server["command"]?.GetValue<string>(), output);
+            return 0;
+        }
+
+        if (env is null)
+        {
+            env = new JsonObject();
+            server["env"] = env;
+        }
+
+        env[key] = value;
+        await SaveAsync(json);
+
+        output.WriteLine($"Set {key} in {_mcpConfigPath}.");
+        RestartServerProcess(server["command"]?.GetValue<string>(), output);
+        return 0;
+    }
+
+    public async Task<int> ConfigUnsetAsync(string key, TextWriter output, TextWriter error)
+    {
+        if (!ValidateKnownKey(key, error) || !TryLoadServer(error, out var json, out var server))
+        {
+            return 1;
+        }
+
+        var env = server["env"]?.AsObject();
+        var removedFromEnv = env is not null && env.Remove(key);
+
+        var removedFromSecretStore = false;
+        if (SecretConfigKeys.Contains(key) && TryGetStateRoot(env) is { } stateRoot)
+        {
+            var store = SecretStoreFactory.Create(stateRoot);
+            if (await store.RetrieveAsync(key) is not null)
+            {
+                await store.DeleteAsync(key);
+                removedFromSecretStore = true;
+            }
+        }
+
+        if (!removedFromEnv && !removedFromSecretStore)
+        {
+            output.WriteLine($"{key} was not set.");
+            return 0;
+        }
+
+        if (removedFromEnv)
+        {
+            await SaveAsync(json);
+        }
+
+        output.WriteLine($"Removed {key} from {_mcpConfigPath}.");
+        RestartServerProcess(server["command"]?.GetValue<string>(), output);
+        return 0;
+    }
+
+    private static bool ValidateKnownKey(string key, TextWriter error)
+    {
+        if (KnownConfigKeys.Contains(key, StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        error.WriteLine($"error: unknown config key '{key}'. Known keys: {string.Join(", ", KnownConfigKeys)}");
+        return false;
+    }
+
+    private static string? TryGetStateRoot(JsonObject? env) =>
+        env?["SASHIMI_STATE_ROOT"]?.GetValue<string>() is { Length: > 0 } s ? s : null;
+
+    /// <summary>Never returns a secret's plaintext — only whether one is present, checking both the
+    /// secure store and (for backward compatibility with hand-edited configs) a legacy plaintext entry.</summary>
+    private static string DisplayValue(string key, JsonObject? env)
+    {
+        var raw = env?[key]?.GetValue<string>();
+        if (!SecretConfigKeys.Contains(key))
+        {
+            return raw ?? "(not set)";
+        }
+
+        var storedSecurely = TryGetStateRoot(env) is { } stateRoot
+            && SecretStoreFactory.Create(stateRoot).RetrieveAsync(key).GetAwaiter().GetResult() is not null;
+
+        return storedSecurely || raw is not null ? "(set)" : "(not set)";
     }
 
     private bool TryLoadServer(

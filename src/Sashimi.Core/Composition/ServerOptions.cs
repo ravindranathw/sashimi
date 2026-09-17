@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Sashimi.Core.Auth;
 using Sashimi.Core.Rovo;
 
 namespace Sashimi.Core.Composition;
@@ -61,7 +63,10 @@ public sealed record ServerOptions
         return new ServerOptions
         {
             StateRoot = stateRoot,
-            ApiToken = Env("ATLASSIAN_API_TOKEN"),
+            // The env var wins when set (e.g. CI, `SASHIMI_IT` integration tests); otherwise fall back to
+            // whatever 'sashimi config set ATLASSIAN_API_TOKEN' stored at rest, so the token never has to
+            // sit in plaintext in the MCP host's own config file.
+            ApiToken = Env("ATLASSIAN_API_TOKEN") ?? TryReadStoredSecret(stateRoot, "ATLASSIAN_API_TOKEN"),
             Source = source,
             BacklogFile = backlogFile,
             DraftKeyPrefix = Env("SASHIMI_DRAFT_PREFIX") ?? "DRAFT",
@@ -81,5 +86,19 @@ public sealed record ServerOptions
     {
         var value = Environment.GetEnvironmentVariable(name);
         return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    // A missing/corrupted/inaccessible secret store must never block startup — it just leaves the token
+    // unset, same as if the env var had never been set (falls through to MissingTokenProvider).
+    private static string? TryReadStoredSecret(string stateRoot, string key)
+    {
+        try
+        {
+            return SecretStoreFactory.Create(stateRoot).RetrieveAsync(key).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            return null;
+        }
     }
 }

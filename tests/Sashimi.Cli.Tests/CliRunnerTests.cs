@@ -165,6 +165,58 @@ public class CliRunnerTests : IDisposable
         Assert.Contains("install.ps1", error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Config_list_with_no_mcp_config_registered_exits_1()
+    {
+        var mcpConfigPath = Path.Combine(_root, "no-such-mcp.json");
+        var runnerWithMcp = new CliRunner(
+            _engine, _forecasting, ReportExportService.CreateDefault(), _root, new McpConfigManager(mcpConfigPath));
+
+        var (code, _, err) = await RunWithAsync(runnerWithMcp, "config", "list");
+
+        Assert.Equal(1, code);
+        Assert.Contains("install.ps1", err, StringComparison.Ordinal);
+    }
+
+    // Deeper McpConfigManager behavior (round-trip, secret storage, legacy-plaintext scrubbing, etc.) is
+    // covered directly against the manager in McpConfigManagerTests.cs. These stay at the CliRunner level
+    // to prove the "config" subcommand's own arg-parsing/dispatch wiring.
+
+    [Fact]
+    public async Task Config_set_unknown_key_exits_1()
+    {
+        // ValidateKnownKey short-circuits before any mcp.json is touched, so no config needs registering.
+        var runnerWithMcp = new CliRunner(
+            _engine, _forecasting, ReportExportService.CreateDefault(), _root,
+            new McpConfigManager(Path.Combine(_root, "no-such-mcp.json")));
+
+        var (code, _, err) = await RunWithAsync(runnerWithMcp, "config", "set", "NOT_A_REAL_KEY", "x");
+
+        Assert.Equal(1, code);
+        Assert.Contains("unknown config key", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Config_set_without_value_exits_1()
+    {
+        var runnerWithMcp = new CliRunner(
+            _engine, _forecasting, ReportExportService.CreateDefault(), _root,
+            new McpConfigManager(Path.Combine(_root, "no-such-mcp.json")));
+
+        var (code, _, err) = await RunWithAsync(runnerWithMcp, "config", "set", "SASHIMI_DRAFT_PREFIX");
+
+        Assert.Equal(1, code);
+        Assert.Contains("requires a key and a value", err, StringComparison.Ordinal);
+    }
+
+    private static async Task<(int Code, string Out, string Err)> RunWithAsync(CliRunner runner, params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await runner.RunAsync(args, output, error);
+        return (code, output.ToString(), error.ToString());
+    }
+
     private async Task SeedForecastableAsync(string key)
     {
         var store = new FileSystemWorkStateStore(_root);

@@ -110,12 +110,14 @@ New-Item -ItemType Directory -Force -Path $ToolPath | Out-Null
 function Install-OrUpdateTool([string]$PackageId, [string]$ExeName) {
     $exePath = Join-Path $ToolPath $ExeName
     Write-Host "Installing '$PackageId' to $ToolPath ..." -ForegroundColor Cyan
-    # A tool-path install is idempotent only via the right verb: `update` if already present, else `install`.
+    # `dotnet tool update` is a silent no-op when the version is unchanged (it is always 0.1.0 here), so a
+    # rebuilt package would never land. Uninstall first and install with --no-cache so a stale cached
+    # 0.1.0 is not reused either.
     if (Test-Path -LiteralPath $exePath) {
-        dotnet tool update  $PackageId --tool-path $ToolPath --add-source $nupkgDir | Out-Host
-    } else {
-        dotnet tool install $PackageId --tool-path $ToolPath --add-source $nupkgDir | Out-Host
+        dotnet tool uninstall $PackageId --tool-path $ToolPath | Out-Host
+        if ($LASTEXITCODE -ne 0) { Fail "Uninstalling '$PackageId' from '$ToolPath' failed. If it is running, close it and re-run." }
     }
+    dotnet tool install $PackageId --tool-path $ToolPath --add-source $nupkgDir --no-cache | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "Installing '$PackageId' to '$ToolPath' failed. See the dotnet output above." }
     if (-not (Test-Path -LiteralPath $exePath)) { Fail "Expected tool executable not found at '$exePath'." }
     return $exePath

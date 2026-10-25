@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Installs the sashimi MCP server AND CLI from a prebuilt release — no git clone, no .NET SDK, no
+    Installs the sashimi MCP server AND CLI from a prebuilt release - no git clone, no .NET SDK, no
     build step. Downloads self-contained win-x64 exes and wires up VS Code the same way install.ps1 does.
 
 .DESCRIPTION
@@ -35,7 +35,7 @@
     Release tag to install (e.g. 'v0.1.0'). Defaults to 'latest'.
 
 .PARAMETER Zip
-    Path to an already-downloaded sashimi-win-x64.zip — skips the network download. Mainly for testing,
+    Path to an already-downloaded sashimi-win-x64.zip - skips the network download. Mainly for testing,
     or air-gapped machines where someone else fetched the zip for you.
 
 .EXAMPLE
@@ -116,7 +116,7 @@ $ToolPath = $ToolPath.Trim('"', ' ')
 New-Item -ItemType Directory -Force -Path $ToolPath | Out-Null
 
 Write-Host "Extracting to $ToolPath ..." -ForegroundColor Cyan
-# Expand-Archive refuses to overwrite existing files pre-PS7.1, so unpack to a scratch dir and copy —
+# Expand-Archive refuses to overwrite existing files pre-PS7.1, so unpack to a scratch dir and copy -
 # this makes re-running the script (an update) work the same as a fresh install.
 $extractTemp = Join-Path ([IO.Path]::GetTempPath()) "sashimi-extract-$(Get-Random)"
 try {
@@ -179,7 +179,7 @@ try {
         $env:Path = "$env:Path;$ToolPath"
         Write-Host "Added $ToolPath to your User PATH." -ForegroundColor Green
         Write-Host ""
-        Write-Host "IMPORTANT: Windows cannot push a PATH change into terminals that are already open —" -ForegroundColor Yellow
+        Write-Host "IMPORTANT: Windows cannot push a PATH change into terminals that are already open -" -ForegroundColor Yellow
         Write-Host "including this one. 'sashimi' will say 'not recognized' until you either:" -ForegroundColor Yellow
         Write-Host "  (a) fully quit and relaunch your terminal app (not just a new tab/window), or" -ForegroundColor Yellow
         Write-Host "  (b) in an ALREADY-OPEN window, run:" -ForegroundColor Yellow
@@ -238,7 +238,7 @@ Write-Host "  1. Restart VS Code, open ANY repo, switch Copilot to Agent mode,"
 Write-Host "     and confirm the 'sashimi' tools are toggled on."
 Write-Host "  2. Ask Copilot to slice a Jira key, e.g. 'slice PROJ-123'."
 Write-Host "  3. Open a NEW terminal and type 'sashimi' to use the CLI directly"
-Write-Host "     (status/forecast/export/switch-backlog/restart — no LLM needed for these)."
+Write-Host "     (status/forecast/export/switch-backlog/restart - no LLM needed for these)."
 Write-Host ""
-Write-Host "To point at a different backlog later: 'sashimi switch-backlog <file>' — no need to re-run this script." -ForegroundColor DarkGray
+Write-Host "To point at a different backlog later: 'sashimi switch-backlog <file>' - no need to re-run this script." -ForegroundColor DarkGray
 Write-Host "Safe to re-run this whole script any time a new release comes out." -ForegroundColor DarkGray

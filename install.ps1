@@ -5,7 +5,7 @@
     (GitHub Copilot) so you can run it from any repo without cloning or context-switching.
 
 .DESCRIPTION
-    Run once after cloning the repo, and again any time the codebase updates — it's safe to re-run.
+    Run once after cloning the repo, and again any time the codebase updates - it's safe to re-run.
     The script:
       1. Packs `sashimi-mcp` (the MCP server) and `sashimi` (the CLI) from this repo.
       2. Asks for your Jira backlog CSV, a data directory, and a directory to install the tools into
@@ -19,7 +19,7 @@
 
     Because the tools are installed to a `--tool-path` you choose and the config references its full path,
     nothing is written to %USERPROFILE%\.dotnet\tools and neither tool needs to be on your PATH to work
-    from VS Code — the PATH/profile step in (5) is only for running `sashimi` by name in a terminal.
+    from VS Code - the PATH/profile step in (5) is only for running `sashimi` by name in a terminal.
 
 .PARAMETER BacklogCsv
     Path to your Jira backlog export (.csv). Prompted for if omitted.
@@ -85,7 +85,7 @@ New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 
 $backlogDest = Join-Path $DataDir ([IO.Path]::GetFileName($BacklogCsv))
 # Re-running the installer usually means pointing at the backlog already sitting in the data dir, and
-# Copy-Item refuses to copy a file onto itself — so only copy when the source is somewhere else.
+# Copy-Item refuses to copy a file onto itself - so only copy when the source is somewhere else.
 $backlogSrcFull  = (Resolve-Path -LiteralPath $BacklogCsv).Path
 $backlogDestFull = [IO.Path]::GetFullPath($backlogDest)
 if ([string]::Equals($backlogSrcFull, $backlogDestFull, [StringComparison]::OrdinalIgnoreCase)) {
@@ -141,7 +141,7 @@ if ($null -eq $json.servers) {
 
 $entry = [pscustomobject]@{
     type    = 'stdio'
-    command = $toolExe   # full path — the tool need not be on PATH
+    command = $toolExe   # full path - the tool need not be on PATH
     args    = @()
     env     = [pscustomobject]@{
         SASHIMI_STATE_ROOT    = $stateDir
@@ -153,7 +153,7 @@ $json.servers | Add-Member -NotePropertyName 'sashimi' -NotePropertyValue $entry
 
 # Before the rename this server was registered as 'no-estimates', pointing at noestimates-mcp.exe. That
 # entry survives an upgrade untouched, so the host would go on spawning the old binary alongside the new
-# one — same tools, stale code, two servers. Retire it whenever we register its replacement.
+# one - same tools, stale code, two servers. Retire it whenever we register its replacement.
 if ($json.servers.PSObject.Properties.Name -contains 'no-estimates') {
     $json.servers.PSObject.Properties.Remove('no-estimates')
     Write-Host "Removed the legacy 'no-estimates' entry (now registered as 'sashimi')" -ForegroundColor DarkGray
@@ -174,7 +174,7 @@ try {
         $env:Path = "$env:Path;$ToolPath"
         Write-Host "Added $ToolPath to your User PATH." -ForegroundColor Green
         Write-Host ""
-        Write-Host "IMPORTANT: Windows cannot push a PATH change into terminals that are already open —" -ForegroundColor Yellow
+        Write-Host "IMPORTANT: Windows cannot push a PATH change into terminals that are already open -" -ForegroundColor Yellow
         Write-Host "including this one. 'sashimi' will say 'not recognized' until you either:" -ForegroundColor Yellow
         Write-Host "  (a) fully quit and relaunch your terminal app (not just a new tab/window), or" -ForegroundColor Yellow
         Write-Host "  (b) in an ALREADY-OPEN window, run:" -ForegroundColor Yellow
@@ -213,7 +213,7 @@ if (-not $pathAdded) {
     }
 }
 
-# --- 7. Smoke-test the CLI by its full path — PATH may not be live in THIS session yet, so this
+# --- 7. Smoke-test the CLI by its full path - PATH may not be live in THIS session yet, so this
 #        verifies the install itself worked even if 'sashimi' isn't resolvable here yet. -----------
 Write-Host "Verifying the CLI runs..." -ForegroundColor Cyan
 & $cliExe --help *> $null
@@ -236,7 +236,7 @@ Write-Host "  1. Restart VS Code, open ANY repo, switch Copilot to Agent mode,"
 Write-Host "     and confirm the 'sashimi' tools are toggled on."
 Write-Host "  2. Ask Copilot to slice a Jira key, e.g. 'slice PROJ-123'."
 Write-Host "  3. Open a NEW terminal and type 'sashimi' to use the CLI directly"
-Write-Host "     (status/forecast/export/switch-backlog/restart — no LLM needed for these)."
+Write-Host "     (status/forecast/export/switch-backlog/restart - no LLM needed for these)."
 Write-Host ""
-Write-Host "To point at a different backlog later: 'sashimi switch-backlog <file>' — no need to re-run this script." -ForegroundColor DarkGray
+Write-Host "To point at a different backlog later: 'sashimi switch-backlog <file>' - no need to re-run this script." -ForegroundColor DarkGray
 Write-Host "Safe to re-run this whole script any time the codebase updates." -ForegroundColor DarkGray

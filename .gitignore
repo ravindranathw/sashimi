@@ -6,7 +6,6 @@
 [Rr]elease/
 artifacts/
 nupkg/
-dist/
 
 # Rider / VS / VS Code
 .vs/

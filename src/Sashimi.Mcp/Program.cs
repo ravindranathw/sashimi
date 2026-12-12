@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol.Server;
 using Sashimi.Core.Composition;
 using Sashimi.Mcp;
 
@@ -53,6 +54,22 @@ try
         .WithStdioServerTransport()
         .WithToolsFromAssembly()
         .WithPromptsFromAssembly();
+
+    // Chat sessions ('sashimi ask') run the server read-only: writing tools are removed, not just
+    // discouraged, so the agent cannot slice or change a plan.
+    if (Environment.GetEnvironmentVariable(ReadOnlyTools.EnvironmentVariable) == "1")
+    {
+        builder.Services.PostConfigure<McpServerOptions>(o =>
+        {
+            foreach (var tool in o.ToolCollection?.ToList() ?? [])
+            {
+                if (!ReadOnlyTools.Names.Contains(tool.ProtocolTool.Name))
+                {
+                    o.ToolCollection!.Remove(tool);
+                }
+            }
+        });
+    }
 
     await builder.Build().RunAsync();
 }

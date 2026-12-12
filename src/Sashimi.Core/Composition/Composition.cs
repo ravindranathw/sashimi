@@ -40,6 +40,7 @@ public static class Composition
         services.AddSingleton<IRovoClient>(sp =>
             new RovoMcpClient(options.Rovo, sp.GetRequiredService<ITokenProvider>()));
         services.AddSingleton(sp => new JiraRovoGateway(sp.GetRequiredService<IRovoClient>(), options.Rovo));
+        services.AddSingleton(sp => new BacklogPuller(sp.GetRequiredService<JiraRovoGateway>()));
         services.AddSingleton<IIssueTracker>(sp => new JiraRovoIssueTracker(sp.GetRequiredService<JiraRovoGateway>()));
         services.AddSingleton<IPastWorkProvider>(sp => new JiraRovoPastWorkProvider(sp.GetRequiredService<JiraRovoGateway>()));
 

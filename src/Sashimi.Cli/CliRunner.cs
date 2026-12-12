@@ -8,8 +8,8 @@ using Sashimi.Core.Workflow;
 namespace Sashimi.Cli;
 
 /// <summary>
-/// Thin CLI over the same Core services the MCP server uses. Handles the non-LLM-driven commands:
-/// begin, status, resume, list, forecast, export. Logic is isolated here (not in Program) so it can be
+/// Thin CLI over the same Core services the MCP server uses. Handles the commands that read and manage
+/// plans, and hands questions and slicing to <see cref="AssistantCommands"/>. Logic is isolated here (not in Program) so it can be
 /// unit-tested against an in-memory store with no console or environment dependency.
 /// </summary>
 public sealed class CliRunner
@@ -20,13 +20,17 @@ public sealed class CliRunner
     private readonly string _stateRoot;
     private readonly McpConfigManager _mcpConfig;
 
+    private readonly AssistantCommands? _assistant;
+
     public CliRunner(
         IWorkflowEngine engine,
         IForecastService forecasting,
         ReportExportService exporter,
         string stateRoot,
-        McpConfigManager? mcpConfig = null)
+        McpConfigManager? mcpConfig = null,
+        AssistantCommands? assistant = null)
     {
+        _assistant = assistant;
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _forecasting = forecasting ?? throw new ArgumentNullException(nameof(forecasting));
         _exporter = exporter ?? throw new ArgumentNullException(nameof(exporter));
@@ -34,7 +38,10 @@ public sealed class CliRunner
         _mcpConfig = mcpConfig ?? new McpConfigManager();
     }
 
-    public async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
+    public void NewConversation() => _assistant?.NewConversation();
+
+    public async Task<int> RunAsync(
+        string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         if (args.Length == 0 || IsHelp(args[0]))
         {
@@ -44,8 +51,22 @@ public sealed class CliRunner
 
         try
         {
-            return args[0].ToLowerInvariant() switch
+            var command = args[0].ToLowerInvariant();
+            if (command is "ask" or "slice" or "agent" or "health" or "pull" or "persona" && _assistant is null)
             {
+                error.WriteLine($"error: '{command}' is not available here.");
+                return 1;
+            }
+
+            return command switch
+            {
+                "dashboard" => await Dashboard.PrintAsync(_engine, _stateRoot, output),
+                "health" => await _assistant!.HealthAsync(output, cancellationToken),
+                "agent" => _assistant!.Agent(args, output),
+                "persona" => _assistant!.ChoosePersona(args, output),
+                "ask" => await _assistant!.AskAsync(args, output, error, cancellationToken),
+                "slice" => await _assistant!.SliceAsync(args, output, cancellationToken),
+                "pull" => await _assistant!.PullAsync(args, output, error, cancellationToken),
                 "begin" => await BeginAsync(args, output),
                 "status" => await StatusAsync(args, output),
                 "resume" => await ResumeAsync(args, output),
@@ -58,6 +79,11 @@ public sealed class CliRunner
                 "stop" => _mcpConfig.Restart(output, error),
                 _ => Unknown(args[0], error),
             };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            error.WriteLine("cancelled.");
+            return 130;
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException or EpicNotFoundException
             or InvalidPhaseTransitionException or EstimatesDisabledException or StoryNotReadyException
@@ -257,6 +283,17 @@ public sealed class CliRunner
         output.WriteLine("  sashimi config unset <KEY>");
         output.WriteLine("  sashimi restart");
         output.WriteLine("  sashimi stop");
+        output.WriteLine("  sashimi dashboard");
+        output.WriteLine("  sashimi health");
+        output.WriteLine("  sashimi ask <question> [--agent claude|copilot]");
+        output.WriteLine("  sashimi agent [claude|copilot]");
+        output.WriteLine("  sashimi persona [samurai|plain]");
+        output.WriteLine("  sashimi slice <KEY> [--repo <dir>] [--doc <file>] [--url <link>] [--note <text>]");
+        output.WriteLine("                [--agent claude|copilot] [--estimates]");
+        output.WriteLine("  sashimi pull <PROJECT> [--months <n>] [--jql <query>] [--out <file.csv>] [--use]");
+        output.WriteLine();
+        output.WriteLine("Run 'sashimi' alone for a prompt where anything that is not a command is a question");
+        output.WriteLine("for Claude or Copilot. Commands may start with '/' (/dashboard, /health, /new, /exit).");
         output.WriteLine();
         output.WriteLine("Add --backlog <file.xlsx> to read tickets from a downloaded Jira backlog export");
         output.WriteLine("instead of a live Rovo connection (no Atlassian token required).");
@@ -272,7 +309,8 @@ public sealed class CliRunner
         output.WriteLine("ROVO_CLOUD_ID, ATLASSIAN_API_TOKEN, ATLASSIAN_USER_EMAIL) and restarts the server so");
         output.WriteLine("the change takes effect. Requires install.ps1/install-lite.ps1 to have run first.");
         output.WriteLine();
-        output.WriteLine("Story slicing and three-amigos refinement are driven by an MCP host agent.");
+        output.WriteLine("Questions are read-only. Slicing and three-amigos refinement happen in the agent that");
+        output.WriteLine("'slice' opens, or in any other MCP host.");
     }
 
     private static bool IsHelp(string arg) => arg is "--help" or "-h" or "help";

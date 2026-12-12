@@ -32,6 +32,12 @@ public static partial class JiraIssueJsonParser
         return issues.EnumerateArray().Select(ParseIssue).ToList();
     }
 
+    public static string? ParseNextPageToken(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return GetString(doc.RootElement, "nextPageToken") is { Length: > 0 } token ? token : null;
+    }
+
     public static Ticket ParseIssue(JsonElement root)
     {
         var key = IssueKey.Parse(GetString(root, "key") ?? throw new FormatException("Issue JSON is missing 'key'."));

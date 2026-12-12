@@ -291,9 +291,8 @@ pipeline.
 
 ### CLI
 
-The CLI handles the non-LLM steps; story slicing and three-amigos refinement still need a host agent's
-LLM reasoning (that's judgment — "is this a thin vertical slice," "is this criterion testable" — not
-something a script does). Everything below needs no LLM at all:
+The CLI reads and manages plans itself, and hands anything that needs judgment to Claude Code or
+Copilot CLI: see [Ask and slice](#ask-and-slice). Everything below needs no LLM at all:
 
 ```bash
 sashimi begin PROJ-123 [--estimates] [--backlog backlog.csv|backlog.xlsx]
@@ -340,6 +339,43 @@ Export the backlog from Jira (Issues → Export → Excel CSV/“all fields”) 
 discovery — the last of these also lets `refine story` find a story's already-completed siblings under
 the same epic for a tighter estimate. Repeated columns and the common Jira date formats are handled
 automatically.
+
+### Ask and slice
+
+These use the Claude Code or GitHub Copilot CLI you already have installed and signed in to, so usage
+counts against that plan rather than an API key.
+
+```bash
+sashimi                                   # prompt: type a command, or just ask
+sashimi ask "which stories are still too big?"
+sashimi agent copilot                     # who answers (claude is the default)
+sashimi persona plain                     # turn off the samurai master voice (on by default)
+sashimi slice PROJ-123 --repo D:\code\app --doc spec.docx --url https://… --note "mobile only"
+sashimi dashboard                         # epics, stories, open questions (no agent)
+sashimi health                            # MCP server, ticket source, Jira, agent CLIs (no agent)
+sashimi pull PROJ --months 6 --use        # download a backlog from Jira and switch to it
+```
+
+At the `sashimi>` prompt, a line that is not a command is a question, and follow-ups keep the context
+until `/new`. You can ask about your plans or about sashimi itself ("teach me how to use you", "how do
+you estimate?"). Commands may be written with a leading slash (`/dashboard`, `/health`).
+
+**Questions are read-only.** The agent is started with its built-in tools off, against a sashimi MCP
+server running with `SASHIMI_READ_ONLY=1`, which offers only the reading tools. It cannot slice, accept
+or forecast.
+
+**`slice` opens the agent interactively** in your terminal, with the full sashimi server and the sources
+you named, so its questions and approval prompts reach you. `--repo`, `--doc`, `--url` and `--note` can
+each be repeated. Word documents are converted to text. Pages behind a login are not fetched for you.
+
+**Sashimi speaks as a samurai master** in chat and while you slice with it. It is a way of talking only:
+stories, criteria and questions saved in a plan are written in plain English.
+
+**`pull` needs a live Jira connection** (`ATLASSIAN_API_TOKEN`, or OAuth), even if you normally work from
+a backlog file. It writes a new CSV beside the data folder and changes nothing in Jira.
+
+If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, sashimi hides it from Claude Code so that your
+subscription is used; set `SASHIMI_ALLOW_API_KEY=1` to keep it.
 
 ## On-disk state
 
@@ -397,6 +433,15 @@ The integration suite no-ops unless configured:
 SASHIMI_IT=1 ATLASSIAN_API_TOKEN=<token> ROVO_CLOUD_ID=<id> SASHIMI_IT_ISSUE=PROJ-123 \
   dotnet test tests/Sashimi.Integration.Tests
 ```
+
+## Credits
+
+Sashimi builds on **#NoEstimates**, started by **Woody Zuill**, **Vasco Duarte** and **Neil Killick**:
+measure flow instead of estimating it. They have not reviewed or endorsed this project.
+
+## Creator
+
+My Master, **Ravindranath Wickramanayake**, created Sashimi.
 
 ## License
 

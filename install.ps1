@@ -114,8 +114,15 @@ function Install-OrUpdateTool([string]$PackageId, [string]$ExeName) {
     # rebuilt package would never land. Uninstall first and install with --no-cache so a stale cached
     # 0.1.0 is not reused either.
     if (Test-Path -LiteralPath $exePath) {
-        dotnet tool uninstall $PackageId --tool-path $ToolPath | Out-Host
-        if ($LASTEXITCODE -ne 0) { Fail "Uninstalling '$PackageId' from '$ToolPath' failed. If it is running, close it and re-run." }
+        # A launcher can outlive its package (an interrupted uninstall, a deleted .store folder). There is
+        # then nothing to uninstall, and the leftover file would make the install below fail.
+        $installed = dotnet tool list --tool-path $ToolPath | Where-Object { $_ -match "^$([regex]::Escape($PackageId))\s" }
+        if ($installed) {
+            dotnet tool uninstall $PackageId --tool-path $ToolPath | Out-Host
+            if ($LASTEXITCODE -ne 0) { Fail "Uninstalling '$PackageId' from '$ToolPath' failed. If it is running, close it and re-run." }
+        } else {
+            Remove-Item -LiteralPath $exePath -Force
+        }
     }
     dotnet tool install $PackageId --tool-path $ToolPath --add-source $nupkgDir --no-cache | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "Installing '$PackageId' to '$ToolPath' failed. See the dotnet output above." }

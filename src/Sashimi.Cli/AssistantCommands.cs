@@ -6,6 +6,7 @@ using Sashimi.Core.Composition;
 using Sashimi.Core.Domain;
 using Sashimi.Core.Rovo;
 using Sashimi.Core.Ticketing.Jira;
+using Spectre.Console;
 
 namespace Sashimi.Cli;
 
@@ -127,9 +128,29 @@ public sealed class AssistantCommands
             throw new ArgumentException("ask needs a question, e.g. sashimi ask \"which stories are too big?\"");
         }
 
+        // Blank lines set the thinking line apart from the question above and the answer below.
+        error.WriteLine();
         error.WriteLine($"{Persona.ThinkingLine(InCharacter)} (Ctrl+C to cancel)");
-        output.WriteLine(await _chat.AskAsync(agent, question, InCharacter, cancellationToken));
+        var answer = await _chat.AskAsync(agent, question, InCharacter, cancellationToken);
+        error.WriteLine();
+        WriteReply(output, answer);
         return 0;
+    }
+
+    private static readonly Color ReplyColor = new(231, 84, 128); // dark pink
+
+    /// <summary>Colours the reply in a terminal. Redirected or captured output stays plain text.</summary>
+    private static void WriteReply(TextWriter output, string answer)
+    {
+        if (Console.IsOutputRedirected || !ReferenceEquals(output, Console.Out))
+        {
+            output.WriteLine(answer);
+            return;
+        }
+
+        // Text, not markup: brackets in an answer are printed as written.
+        AnsiConsole.Write(new Text(answer, new Style(ReplyColor)));
+        AnsiConsole.WriteLine();
     }
 
     public async Task<int> SliceAsync(string[] args, TextWriter output, CancellationToken cancellationToken)

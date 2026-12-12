@@ -169,15 +169,24 @@ public static class PlanningTools
 
     [McpServerTool(Name = "sashimi_accept_story")]
     [Description("Accept a story. Blocks on missing/unverified criteria or unresolved questions unless " +
-                 "force=true. When all stories are accepted, the epic advances to forecasting.")]
+                 "force=true, which asks the person to confirm. When all stories are accepted, the epic advances to forecasting.")]
     public static async Task<StateView> AcceptStoryAsync(
         IPlanningService planning,
         string issueKey,
         string storyId,
         bool force = false,
-        CancellationToken cancellationToken = default) =>
-        StateView.FromState(await planning
+        McpServer? server = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (force)
+        {
+            await HumanConfirmation.RequireAsync(server, $"accept story {storyId}", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return StateView.FromState(await planning
             .AcceptStoryAsync(IssueKey.Parse(issueKey), storyId, force, cancellationToken).ConfigureAwait(false));
+    }
 
     [McpServerTool(Name = "sashimi_acknowledge_story")]
     [Description("Record that a human confirmed a story's size_flag (too_big/unknown) or layer_only nudge " +

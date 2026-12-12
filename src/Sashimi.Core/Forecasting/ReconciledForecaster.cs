@@ -156,7 +156,7 @@ public sealed class ReconciledForecaster
 
         var counts = referenceClassCounts.Where(c => c > 0).ToList();
         var median = reconciliation.ReferenceClassMedian;
-        var trials = Math.Max(1, iterations);
+        var trials = Math.Clamp(iterations, 1, MonteCarloForecaster.MaxIterations);
         var weeksToFinish = new int[trials];
 
         for (var i = 0; i < trials; i++)

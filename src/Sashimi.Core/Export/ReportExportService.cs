@@ -60,10 +60,10 @@ public sealed class ReportExportService
 
     /// <summary>
     /// Resolves an export target for callers whose <paramref name="path"/> may not be trustworthy (e.g. an
-    /// MCP tool argument that an agent could be steered into supplying via injected ticket content). Unlike
-    /// <see cref="DefaultPath"/>, a caller-supplied path is always treated as relative to
-    /// <paramref name="stateRoot"/> and rejected if it resolves outside it, so this can never be used to
-    /// write to an arbitrary location on disk.
+    /// MCP tool argument that an agent could be steered into supplying via injected ticket content). A
+    /// caller-supplied path is relative to <paramref name="stateRoot"/>, must lie inside this run's
+    /// <c>exports</c> folder and must carry the format's extension, so an export can never overwrite a
+    /// saved plan, a setting, a secret or anything outside the state root.
     /// </summary>
     public string ResolveConfinedPath(string stateRoot, string? path, EpicState state, ReportFormat format)
     {
@@ -74,11 +74,15 @@ public sealed class ReportExportService
 
         var root = Path.GetFullPath(stateRoot);
         var candidate = Path.GetFullPath(Path.Combine(root, path));
-        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        var exports = Path.Combine(root, "epics", state.EpicKey.Value, "exports") + Path.DirectorySeparatorChar;
+        var extension = "." + Resolve(format).FileExtension;
 
-        if (!candidate.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
+        if (!candidate.StartsWith(exports, StringComparison.OrdinalIgnoreCase)
+            || !candidate.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException($"Export path '{path}' must resolve within the state root.", nameof(path));
+            throw new ArgumentException(
+                $"Export path '{path}' must be a {extension} file under epics/{state.EpicKey.Value}/exports/.",
+                nameof(path));
         }
 
         return candidate;

@@ -10,6 +10,9 @@ namespace Sashimi.Core.Forecasting;
 /// </summary>
 public sealed class MonteCarloForecaster : IForecaster
 {
+    /// <summary>Upper bound on simulation runs, since the number can come from an agent.</summary>
+    public const int MaxIterations = 100_000;
+
     private const double WorkingDaysPerWeek = 5.0;
     private const int MaxWeeksPerTrial = 5_200; // ~100 years — a runaway guard, never hit with real data
 
@@ -28,7 +31,7 @@ public sealed class MonteCarloForecaster : IForecaster
             return ForecastDataQuality.Insufficient(input.Mode, input.RemainingStories, input.History.Count);
         }
 
-        var iterations = Math.Max(1, input.Iterations);
+        var iterations = Math.Clamp(input.Iterations, 1, MaxIterations);
         var percentiles = input.Mode == ForecastMode.HowMany
             ? ForecastHowMany(input, weekly, iterations)
             : ForecastWhen(input, weekly, iterations);

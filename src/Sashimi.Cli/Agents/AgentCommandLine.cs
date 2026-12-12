@@ -69,6 +69,8 @@ public static class AgentCommandLine
             "--tools", "",
             "--strict-mcp-config",
             "--mcp-config", mcpConfigPath,
+            // Only the user's own settings: nothing from the folders around the working directory.
+            "--setting-sources", "user",
             "--allowedTools", string.Join(",", ReadOnlyTools.Names.Select(t => $"mcp__{ServerName}__{t}")),
             "--permission-mode", "dontAsk",
             "--disable-slash-commands",
@@ -113,14 +115,38 @@ public static class AgentCommandLine
         return args;
     }
 
-    /// <summary>An interactive session that starts on <paramref name="prompt"/>.</summary>
+    /// <summary>The built-in Claude tools slicing needs: reading and asking. No shell, no file editing.</summary>
+    public const string SliceTools = "Read,Grep,Glob,WebFetch,AskUserQuestion";
+
+    /// <summary>
+    /// An interactive session that starts on <paramref name="prompt"/>. It reads ticket, document and web
+    /// text written by other people, so it gets no shell, no file editing and no other MCP servers.
+    /// </summary>
     public static IReadOnlyList<string> Interactive(
-        AgentKind agent, string prompt, string mcpConfigPath, IReadOnlyList<string> directories)
+        AgentKind agent, string prompt, string mcpConfigPath, IReadOnlyList<string> directories,
+        IEnumerable<string>? otherServers = null)
     {
-        // Claude's --add-dir and --mcp-config take several values, so the prompt has to come first.
+        // Several Claude options take more than one value, so the prompt has to come first.
         var args = agent == AgentKind.Claude
-            ? new List<string> { prompt, "--strict-mcp-config", "--mcp-config", mcpConfigPath }
-            : new List<string> { "-i", prompt, "--additional-mcp-config", "@" + mcpConfigPath };
+            ? new List<string>
+            {
+                prompt, "--strict-mcp-config", "--mcp-config", mcpConfigPath,
+                "--setting-sources", "user", "--tools", SliceTools,
+            }
+            : new List<string>
+            {
+                "-i", prompt, "--additional-mcp-config", "@" + mcpConfigPath,
+                "--disable-builtin-mcps", "--deny-tool=shell", "--deny-tool=write",
+            };
+
+        if (agent == AgentKind.Copilot)
+        {
+            foreach (var server in (otherServers ?? []).Where(s => s != ServerName))
+            {
+                args.Add("--disable-mcp-server");
+                args.Add(server);
+            }
+        }
 
         foreach (var directory in directories)
         {

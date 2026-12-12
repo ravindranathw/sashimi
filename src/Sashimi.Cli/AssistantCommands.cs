@@ -212,11 +212,19 @@ public sealed class AssistantCommands
             AgentCommandLine.McpConfigJson(agent, _server.Locate(), _server.ServerEnvironment(readOnly: false)),
             cancellationToken);
 
+        if (Environment.GetEnvironmentVariable(ApiKeyGuard.TrackerToken) is { Length: > 0 })
+        {
+            output.WriteLine(
+                "note: the agent is not given ATLASSIAN_API_TOKEN. To read live Jira while slicing, " +
+                "store it once with: config set ATLASSIAN_API_TOKEN");
+        }
+
         output.WriteLine($"Opening {Name(agent)} to slice {key.Value}. Exit it (/exit) to come back.");
         var code = await AgentProcess.RunInteractiveAsync(
             executable,
             AgentCommandLine.Interactive(
-                agent, SliceSession.Prompt(key, folderName, estimates, voice is not null), config, repos.Select(Path.GetFullPath).ToList()),
+                agent, SliceSession.Prompt(key, folderName, estimates, voice is not null), config, repos.Select(Path.GetFullPath).ToList(),
+                agent == AgentKind.Copilot ? AgentChat.ConfiguredCopilotServers() : null),
             root,
             ApiKeyGuard.VariablesToRemove(agent));
 

@@ -21,7 +21,7 @@ public static class ExportTools
         string issueKey,
         [Description("'md', 'txt', 'docx', or 'xlsx'.")] string format,
         [Description("Optional output path, relative to the state root; defaults to epics/KEY/exports/plan.<ext>. " +
-                     "Must resolve within the state root.")] string? path = null,
+                     "Must be under epics/KEY/exports/ and end with the format's extension.")] string? path = null,
         CancellationToken cancellationToken = default)
     {
         var state = await engine.ResumeAsync(IssueKey.Parse(issueKey), cancellationToken).ConfigureAwait(false);

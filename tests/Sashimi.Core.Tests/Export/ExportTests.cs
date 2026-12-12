@@ -168,9 +168,27 @@ public class ExportTests
         var service = ReportExportService.CreateDefault();
         var root = Path.Combine(Path.GetTempPath(), "sashimi-tests", Guid.NewGuid().ToString("N"));
 
-        var resolved = service.ResolveConfinedPath(root, "custom/plan.md", RichState(), ReportFormat.Markdown);
+        var state = RichState();
+        var path = $"epics/{state.EpicKey.Value}/exports/review.md";
+        var resolved = service.ResolveConfinedPath(root, path, state, ReportFormat.Markdown);
 
-        Assert.Equal(Path.GetFullPath(Path.Combine(root, "custom", "plan.md")), resolved);
+        Assert.Equal(Path.GetFullPath(Path.Combine(root, path)), resolved);
+    }
+
+    [Theory]
+    [InlineData("cli.json")]
+    [InlineData("authored-backlog.csv")]
+    [InlineData("epics/{0}/epic.json")]
+    [InlineData("epics/{0}/exports/plan.json")]
+    [InlineData("epics/{0}/exports/../epic.md")]
+    public void ResolveConfinedPath_will_not_overwrite_other_state_files(string path)
+    {
+        var service = ReportExportService.CreateDefault();
+        var root = Path.Combine(Path.GetTempPath(), "sashimi-tests", Guid.NewGuid().ToString("N"));
+        var state = RichState();
+
+        Assert.Throws<ArgumentException>(() => service.ResolveConfinedPath(
+            root, string.Format(path, state.EpicKey.Value), state, ReportFormat.Markdown));
     }
 
     [Theory]

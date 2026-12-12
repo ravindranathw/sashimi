@@ -42,7 +42,7 @@ public sealed class PlanningService : IPlanningService
             ?? throw new InvalidOperationException($"Ticket for {key.Value} has not been fetched.");
 
         var criteria = SimilarityCriteriaFactory.FromTicket(
-            ticket, request.ExtraTerms, request.Labels, request.Components, request.MaxResults);
+            ticket, request.ExtraTerms, request.Labels, request.Components, Math.Clamp(request.MaxResults, 1, 200));
         var samples = await _pastWork.FindSimilarWorkAsync(criteria, cancellationToken).ConfigureAwait(false);
 
         return await _engine.AdvanceAsync(

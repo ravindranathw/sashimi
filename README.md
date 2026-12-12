@@ -119,7 +119,7 @@ The tool is **not autonomous** — the host LLM does the reasoning, but it is in
 | 3 | **Open questions** (during refinement) | Unanswered questions are first **answered from data** (past work + recorded codebases). If still unresolved, the tool **surfaces the likely expert** (git + ticket history) to relay to. | Answer the relayed question, or confirm the data-derived answer. |
 | 4 | **Story flags** (after slicing) | Each story carries a **size flag** (`too_big` / `unknown`), a **layer-only** shape flag (horizontal slice, not vertical), and a **grounding** marker (which slices are guesses vs grounded in the ticket/past work). The agent is told to **ask the human** before acting on a flag. | Which flagged stories to split or refine — or, if a flag is fine as-is, say so once: `sashimi_acknowledge_story` records that so the same nudge stops repeating every turn. |
 | 5 | **Three-amigos refinement** (offered, not forced) | Once the plan is produced (forecast + export done), the agent **lists the stories that still need attention and asks** whether to run a three-amigos pass. If yes, it walks them **one story at a time**, pausing between stories. Three-amigos = developer + PO + tester/QA **perspectives the one agent adopts** — not three separate agents. | Whether to refine now, and story-by-story: intent, criteria, and answers to gaps. |
-| 6 | **Accept gate** | `accept_story` **blocks** on missing/unverified acceptance criteria or unresolved open questions (override with `force=true`). A refined story must be **re-accepted**. | Verify criteria / resolve questions, or explicitly force-accept. |
+| 6 | **Accept gate** | `accept_story` **blocks** on missing/unverified acceptance criteria or unresolved open questions (override with `force=true`, which asks **you** to confirm; a client that cannot ask refuses it). A refined story must be **re-accepted**. | Verify criteria / resolve questions, or explicitly force-accept. |
 | 7 | **Forecast divergence** | When the inside view (stories you sliced, `N`) and the outside reference class (`M`) **diverge ≥2×**, the forecast **widens the range and flags a human** — *"I sliced N, comparable epics needed ~M"* — rather than silently picking one. | Whether scope is under-sliced / missing, and how to react. |
 | 8 | **Data-sufficiency verdict** | Throughput is graded *Sufficient* / *NewTeamSparse* / *Insufficient*; **bursty** history (many idle weeks) can make the safe sprint commitment **zero**, and the tool says so plainly. | Whether a sprint commitment is safe, or to plan at the release horizon instead. |
 
@@ -198,7 +198,7 @@ Set via environment variables (the MCP server and CLI read the same ones):
 | `SASHIMI_BACKLOG_FILE` | — | Path to a Jira backlog export used in `excel` mode. `.csv` is parsed as text (RFC 4180); any other extension (`.xlsx`) is read with ClosedXML. No Atlassian token needed. |
 | `SASHIMI_DRAFT_PREFIX` | `DRAFT` | Key prefix for brand-new items authored via the `refine` tool (e.g. `DRAFT-1`). |
 | `SASHIMI_AUTHORED_BACKLOG` | `<StateRoot>/authored-backlog.csv` | Where finalized authored items are appended. A separate, owned file — the source export is only ever read. |
-| `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. |
+| `ROVO_ENDPOINT` | `https://mcp.atlassian.com/v1/mcp` | Rovo MCP endpoint. Must be `https://` on `atlassian.com` or `atlassian.net`. |
 | `ROVO_AUTH_MODE` | `api_token` | `api_token` or `oauth`. |
 | `ROVO_TRANSPORT` | `http` | `http` (direct) or `mcp-remote` (Node proxy; required for OAuth). |
 | `ROVO_CLOUD_ID` | — | Atlassian cloud id to scope reads to. |
@@ -370,6 +370,10 @@ each be repeated. Word documents are converted to text. Pages behind a login are
 
 **Sashimi speaks as a samurai master** in chat and while you slice with it. It is a way of talking only:
 stories, criteria and questions saved in a plan are written in plain English.
+
+**What an agent gets.** `slice` gives Claude only reading, web fetch and questions (no shell, no file
+editing), and denies Copilot shell and writing. Agents never receive `ATLASSIAN_API_TOKEN` from your
+environment: store it with `config set ATLASSIAN_API_TOKEN` (you are prompted, and typing is hidden).
 
 **`pull` needs a live Jira connection** (`ATLASSIAN_API_TOKEN`, or OAuth), even if you normally work from
 a backlog file. It writes a new CSV beside the data folder and changes nothing in Jira.

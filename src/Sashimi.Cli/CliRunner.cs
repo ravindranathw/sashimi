@@ -204,7 +204,13 @@ public sealed class CliRunner
 
             case "set":
                 var setArgs = args.Skip(2).ToArray();
-                if (setArgs.Length < 2)
+                if (setArgs is ["ATLASSIAN_API_TOKEN"] && !Console.IsInputRedirected)
+                {
+                    // Typed hidden, so it stays out of shell history and the process list.
+                    setArgs = [setArgs[0], ReadHidden("Atlassian API token: ", output)];
+                }
+
+                if (setArgs.Length < 2 || setArgs[1].Length == 0)
                 {
                     error.WriteLine("error: config set requires a key and a value, e.g. sashimi config set SASHIMI_DRAFT_PREFIX FOO");
                     return 1;
@@ -350,4 +356,27 @@ public sealed class CliRunner
         "xlsx" or "excel" => ReportFormat.Excel,
         _ => throw new ArgumentException($"unknown format '{format}'. Use md, txt, docx, or xlsx."),
     };
+
+    private static string ReadHidden(string prompt, TextWriter output)
+    {
+        output.Write(prompt);
+        var value = new System.Text.StringBuilder();
+        while (Console.ReadKey(intercept: true) is var key && key.Key != ConsoleKey.Enter)
+        {
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (value.Length > 0)
+                {
+                    value.Length--;
+                }
+            }
+            else if (!char.IsControl(key.KeyChar))
+            {
+                value.Append(key.KeyChar);
+            }
+        }
+
+        output.WriteLine();
+        return value.ToString().Trim();
+    }
 }

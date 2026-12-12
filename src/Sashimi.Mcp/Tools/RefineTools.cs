@@ -67,6 +67,7 @@ public static class RefineTools
                      "pipeline; story: assigned here from backlog history if found.")]
         bool estimatesMode = false,
         [Description("finalize: override the readiness gate and finalize anyway.")] bool force = false,
+        McpServer? server = null,
         CancellationToken cancellationToken = default)
     {
         switch ((action ?? "").Trim().ToLowerInvariant())
@@ -110,6 +111,12 @@ public static class RefineTools
                 return View(await refinement.ConvertToEpicAsync(RequireKey(key), cancellationToken).ConfigureAwait(false));
 
             case "finalize":
+                if (force)
+                {
+                    await HumanConfirmation.RequireAsync(server, $"finalize {key}", cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
                 var result = await refinement
                     .FinalizeAsync(RequireKey(key), estimatesMode, force, cancellationToken).ConfigureAwait(false);
                 return FinalizeView(result);

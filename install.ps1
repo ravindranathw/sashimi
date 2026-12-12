@@ -107,6 +107,19 @@ if (-not $ToolPath) {
 $ToolPath = $ToolPath.Trim('"', ' ')
 New-Item -ItemType Directory -Force -Path $ToolPath | Out-Null
 
+# Install ONLY from the packages just built. With nuget.org still searched (--add-source merely adds a
+# source), a public package with the same name and a higher version would be installed and run instead.
+$nugetConfig = Join-Path ([IO.Path]::GetTempPath()) "sashimi-nuget-$([guid]::NewGuid().ToString('N')).config"
+@"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="sashimi-local" value="$([Security.SecurityElement]::Escape($nupkgDir))" />
+  </packageSources>
+</configuration>
+"@ | Set-Content -LiteralPath $nugetConfig -Encoding UTF8
+
 function Install-OrUpdateTool([string]$PackageId, [string]$ExeName) {
     $exePath = Join-Path $ToolPath $ExeName
     Write-Host "Installing '$PackageId' to $ToolPath ..." -ForegroundColor Cyan
@@ -124,7 +137,7 @@ function Install-OrUpdateTool([string]$PackageId, [string]$ExeName) {
             Remove-Item -LiteralPath $exePath -Force
         }
     }
-    dotnet tool install $PackageId --tool-path $ToolPath --add-source $nupkgDir --no-cache | Out-Host
+    dotnet tool install $PackageId --tool-path $ToolPath --configfile $nugetConfig --no-cache | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "Installing '$PackageId' to '$ToolPath' failed. See the dotnet output above." }
     if (-not (Test-Path -LiteralPath $exePath)) { Fail "Expected tool executable not found at '$exePath'." }
     return $exePath
@@ -132,6 +145,7 @@ function Install-OrUpdateTool([string]$PackageId, [string]$ExeName) {
 
 $toolExe = Install-OrUpdateTool -PackageId 'Sashimi.Mcp' -ExeName 'sashimi-mcp.exe'
 $cliExe  = Install-OrUpdateTool -PackageId 'Sashimi.Cli' -ExeName 'sashimi.exe'
+Remove-Item -LiteralPath $nugetConfig -Force -ErrorAction SilentlyContinue
 
 # --- 5. Register the server in the VS Code USER mcp.json -------------------------------------------
 $mcpConfigDir = Join-Path $env:APPDATA 'Code/User'

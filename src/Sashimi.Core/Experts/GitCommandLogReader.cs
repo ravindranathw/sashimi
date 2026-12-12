@@ -21,6 +21,12 @@ public sealed class GitCommandLogReader : IGitLogReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoPath);
 
+        // A network path would make Windows send the user's credentials to that host just to look at it.
+        if (repoPath.StartsWith(@"\\", StringComparison.Ordinal) || repoPath.StartsWith("//", StringComparison.Ordinal))
+        {
+            throw new GitUnavailableException($"network paths are not mined for history: '{repoPath}'.");
+        }
+
         var psi = new ProcessStartInfo("git")
         {
             RedirectStandardOutput = true,
@@ -31,6 +37,11 @@ public sealed class GitCommandLogReader : IGitLogReader
         };
         psi.ArgumentList.Add("-C");
         psi.ArgumentList.Add(repoPath);
+        // The repository's own config must not be able to make 'git log' start another program.
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add("log.showSignature=false");
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add("core.fsmonitor=false");
         psi.ArgumentList.Add("log");
         psi.ArgumentList.Add($"-n{maxCommits}");
         psi.ArgumentList.Add($"--format={RecordSep}%an{FieldSep}%ae");
@@ -54,8 +65,21 @@ public sealed class GitCommandLogReader : IGitLogReader
             throw new GitUnavailableException($"git is not available: {ex.Message}", ex);
         }
 
-        var stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        string stdout;
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            // Drained so a noisy git cannot block on a full pipe.
+            var errors = process.StandardError.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            stdout = await output.ConfigureAwait(false);
+            await errors.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
 
         if (process.ExitCode != 0)
         {

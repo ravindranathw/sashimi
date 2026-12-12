@@ -93,20 +93,5 @@ public sealed class BacklogPuller(JiraRovoGateway gateway)
     private static string? Date(DateTimeOffset? value) => value?.ToString("o", CultureInfo.InvariantCulture);
 
     private static void AppendRow(StringBuilder csv, IEnumerable<string?> cells) =>
-        csv.AppendJoin(',', cells.Select(Escape)).Append("\r\n");
-
-    private static string Escape(string? value)
-    {
-        value ??= "";
-
-        // Jira text is written by other people: stop a spreadsheet from running a cell as a formula.
-        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@')
-        {
-            value = "'" + value;
-        }
-
-        return value.AsSpan().IndexOfAny(",\"\r\n") >= 0
-            ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
-            : value;
-    }
+        csv.AppendJoin(',', cells.Select(CsvCell.Escape)).Append("\r\n");
 }

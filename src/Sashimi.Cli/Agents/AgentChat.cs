@@ -3,15 +3,21 @@ using System.Text.Json.Nodes;
 
 namespace Sashimi.Cli.Agents;
 
-/// <summary>Credential variables that would make Claude Code bill the API instead of the subscription.</summary>
+/// <summary>Credential variables that agent processes must not inherit.</summary>
 public static class ApiKeyGuard
 {
     public const string AllowVariable = "SASHIMI_ALLOW_API_KEY";
 
+    /// <summary>Never handed to an agent: it could read it. The sashimi server uses the stored secret.</summary>
+    public const string TrackerToken = "ATLASSIAN_API_TOKEN";
+
+    // These would make Claude Code bill the API instead of the subscription.
     private static readonly string[] Variables = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
 
     public static IReadOnlyList<string> VariablesToRemove(AgentKind agent) =>
-        agent == AgentKind.Claude && Environment.GetEnvironmentVariable(AllowVariable) != "1" ? Variables : [];
+        agent == AgentKind.Claude && Environment.GetEnvironmentVariable(AllowVariable) != "1"
+            ? [.. Variables, TrackerToken]
+            : [TrackerToken];
 
     public static IReadOnlyList<string> Present() =>
         Variables.Where(v => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(v))).ToList();
@@ -104,8 +110,8 @@ public sealed class AgentChat(SashimiServer server, string stateRoot)
         return new IOException($"{agent.ToString().ToLowerInvariant()} exited with code {result.ExitCode}. {detail}");
     }
 
-    /// <summary>The user's own Copilot MCP servers, so chat can switch them off.</summary>
-    private static IReadOnlyList<string> ConfiguredCopilotServers()
+    /// <summary>The user's own Copilot MCP servers, so chat and slice can switch them off.</summary>
+    public static IReadOnlyList<string> ConfiguredCopilotServers()
     {
         var home = Environment.GetEnvironmentVariable("COPILOT_HOME")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".copilot");

@@ -6,6 +6,8 @@
 [Rr]elease/
 artifacts/
 nupkg/
+# Release builds are published by the workflow, never committed.
+dist/
 
 # Rider / VS / VS Code
 .vs/

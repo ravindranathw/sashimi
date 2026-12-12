@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Sashimi.Core.Auth;
 
 namespace Sashimi.Mcp;
 
@@ -14,11 +15,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
 {
     private readonly string _logDirectory;
     private readonly LogLevel _minLevel;
+    private readonly SecretRedactor _redactor;
     private readonly object _writeGate = new();
     private readonly ConcurrentDictionary<string, FileLogger> _loggers = new();
 
-    public FileLoggerProvider(string logDirectory, LogLevel minLevel = LogLevel.Information)
+    public FileLoggerProvider(
+        string logDirectory, LogLevel minLevel = LogLevel.Information, SecretRedactor? redactor = null)
     {
+        _redactor = redactor ?? new SecretRedactor([]);
         _logDirectory = logDirectory ?? throw new ArgumentNullException(nameof(logDirectory));
         _minLevel = minLevel;
     }
@@ -90,7 +94,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
             }
 
             sb.AppendLine();
-            _provider.Write(sb.ToString());
+            _provider.Write(_provider._redactor.Redact(sb.ToString()));
         }
     }
 }

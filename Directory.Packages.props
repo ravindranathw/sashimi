@@ -14,6 +14,9 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
     <!-- Matches the version ModelContextProtocol.Core already pulls in transitively. -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.7" />
+    <!-- Pinned above the transitive 10.0.6, which has denial-of-service advisories
+         (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89). -->
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <!-- CLI banner/console output -->
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <!-- Secrets at rest (Windows DPAPI) -->

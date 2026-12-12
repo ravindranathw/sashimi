@@ -90,8 +90,30 @@ public sealed class RovoMcpClient : IRovoClient
         }
     }
 
+    /// <summary>The sign-in proxy, pinned so a later release is never downloaded and run unreviewed.</summary>
+    private const string ProxyPackage = "mcp-remote@0.16.8";
+
+    /// <summary>
+    /// The endpoint receives the Atlassian token and ticket data, so only HTTPS on an Atlassian host is
+    /// accepted. A changed ROVO_ENDPOINT cannot redirect either of them elsewhere.
+    /// </summary>
+    public static Uri ValidateEndpoint(string endpoint)
+    {
+        if (Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && (uri.Host.EndsWith(".atlassian.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".atlassian.net", StringComparison.OrdinalIgnoreCase)))
+        {
+            return uri;
+        }
+
+        throw new RovoException($"ROVO_ENDPOINT must be an https:// address on atlassian.com or atlassian.net, not '{endpoint}'.");
+    }
+
     private async Task<IClientTransport> CreateTransportAsync(CancellationToken cancellationToken)
     {
+        var endpoint = ValidateEndpoint(_options.Endpoint);
+
         // OAuth (and explicit fallback) go through the Node mcp-remote proxy, which owns the browser
         // OAuth dance; API-token mode connects directly over HTTP with a bearer header.
         if (_options.Transport == RovoTransport.McpRemote || _options.AuthMode == RovoAuthMode.OAuth)
@@ -100,7 +122,7 @@ public sealed class RovoMcpClient : IRovoClient
             {
                 Name = "rovo-mcp-remote",
                 Command = "npx",
-                Arguments = ["-y", "mcp-remote", _options.Endpoint],
+                Arguments = ["-y", ProxyPackage, endpoint.AbsoluteUri],
             });
         }
 
@@ -108,7 +130,7 @@ public sealed class RovoMcpClient : IRovoClient
         return new HttpClientTransport(new HttpClientTransportOptions
         {
             Name = "rovo",
-            Endpoint = new Uri(_options.Endpoint),
+            Endpoint = endpoint,
             AdditionalHeaders = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["Authorization"] = $"Bearer {token}",

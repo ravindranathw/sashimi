@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
+using Sashimi.Core.Auth;
 using Sashimi.Core.Composition;
 using Sashimi.Mcp;
 
@@ -15,7 +16,9 @@ var options = ServerOptions.FromEnvironment();
 
 // One provider instance for the whole process lifetime — shared between the global handlers below and
 // the DI-registered logging pipeline, so two independent writers never race on the same log file.
-var fileLogging = new FileLoggerProvider(Path.Combine(options.StateRoot, "logs"));
+var fileLogging = new FileLoggerProvider(
+    Path.Combine(options.StateRoot, "logs"),
+    redactor: new SecretRedactor(options.ApiToken is { } token ? [token] : []));
 var crashLog = fileLogging.CreateLogger("Sashimi.Mcp.Startup");
 
 LogStartupVersion(crashLog);

@@ -63,6 +63,10 @@ if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force 
 Compress-Archive -Path (Join-Path $stageDir '*.exe') -DestinationPath $zipPath
 Remove-Item -LiteralPath $stageDir -Recurse -Force
 
+# install-lite.ps1 refuses a download that does not match this.
+$hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath "$zipPath.sha256" -Value "$hash  sashimi-$Runtime.zip" -Encoding Ascii
+
 Write-Host ""
 Write-Host "Built $zipPath" -ForegroundColor Green
 Write-Host "  $((Get-Item $zipPath).Length / 1MB) MB" -ForegroundColor DarkGray

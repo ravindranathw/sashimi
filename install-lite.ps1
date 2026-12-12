@@ -49,7 +49,8 @@ param(
     [string]$DataDir,
     [string]$ToolPath,
     [string]$Version = 'latest',
-    [string]$Zip
+    [string]$Zip,
+    [switch]$SkipChecksum
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,6 +77,27 @@ if ($Zip) {
         Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath -UseBasicParsing
     } catch {
         Fail "Could not download '$downloadUrl': $($_.Exception.Message)`nIf no release has been published yet, build one with scripts/publish-release.ps1, or pass -Zip <path> to a local build."
+    }
+}
+
+# Compare the zip with its published SHA-256. This catches a damaged or swapped download; it cannot help
+# if the release itself was replaced, because the checksum comes from the same place.
+$hashFile = "$zipPath.sha256"
+if (-not $SkipChecksum) {
+    if (-not $Zip) {
+        try {
+            Invoke-WebRequest -Uri "$downloadUrl.sha256" -OutFile $hashFile -UseBasicParsing
+        } catch {
+            Fail "No checksum published at '$downloadUrl.sha256'. For an older release that has none, re-run with -SkipChecksum."
+        }
+    }
+    if (Test-Path -LiteralPath $hashFile) {
+        $expected = ((Get-Content -LiteralPath $hashFile -Raw).Trim() -split '\s+')[0]
+        $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
+        if ($actual -ne $expected) { Fail "Checksum mismatch for '$zipPath'. Do not use this file." }
+        Write-Host "Checksum verified." -ForegroundColor DarkGray
+    } else {
+        Write-Host "WARNING: no '$hashFile' beside the zip, so it was not verified." -ForegroundColor Yellow
     }
 }
 

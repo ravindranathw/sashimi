@@ -20,6 +20,12 @@ public class FileSecretStore : ISecretStore
     public virtual Task StoreAsync(string key, string secret, CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(_directory);
+        if (!OperatingSystem.IsWindows())
+        {
+            // Without DPAPI the value is only encoded, so at least no other user may read it.
+            File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
         var bytes = Encoding.UTF8.GetBytes(secret);
         return WriteAsync(key, Protect(bytes), cancellationToken);
     }
@@ -57,6 +63,10 @@ public class FileSecretStore : ISecretStore
         var path = PathFor(key);
         var temp = path + ".tmp";
         await File.WriteAllBytesAsync(temp, bytes, cancellationToken).ConfigureAwait(false);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
         File.Move(temp, path, overwrite: true);
     }
 

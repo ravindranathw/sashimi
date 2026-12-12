@@ -122,6 +122,24 @@ public class AssistantTests : IDisposable
         Assert.DoesNotContain(Persona.ThinkingLines, l => l.Contains("claude", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData(AgentKind.Claude)]
+    [InlineData(AgentKind.Copilot)]
+    public void Agents_never_inherit_the_tracker_token(AgentKind agent) =>
+        Assert.Contains("ATLASSIAN_API_TOKEN", ApiKeyGuard.VariablesToRemove(agent));
+
+    [Fact]
+    public void Slicing_gets_no_shell_and_no_other_servers()
+    {
+        var claude = AgentCommandLine.Interactive(AgentKind.Claude, "p", "mcp.json", []).ToList();
+        Assert.Equal("Read,Grep,Glob,WebFetch,AskUserQuestion", claude[claude.IndexOf("--tools") + 1]);
+
+        var copilot = AgentCommandLine.Interactive(AgentKind.Copilot, "p", "mcp.json", [], ["other", "sashimi"]);
+        Assert.Contains("--deny-tool=shell", copilot);
+        Assert.Contains("--deny-tool=write", copilot);
+        Assert.Equal("other", copilot[^1]);
+    }
+
     [Fact]
     public void Claude_reply_is_parsed()
     {

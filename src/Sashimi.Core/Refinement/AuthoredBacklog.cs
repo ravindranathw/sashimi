@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Sashimi.Core.Domain;
+using Sashimi.Core.Ticketing;
 using Sashimi.Core.Workflow;
 
 namespace Sashimi.Core.Refinement;
@@ -74,28 +75,17 @@ public sealed class CsvAuthoredBacklogWriter : IAuthoredBacklogWriter
             sb.AppendLine(Header);
         }
 
-        sb.Append(Field(item.Key.Value)).Append(',')
-            .Append(Field(item.Summary)).Append(',')
-            .Append(Field(item.Description ?? "")).Append(',')
-            .Append(Field(item.IssueType)).Append(',')
-            .Append(Field(item.Status)).Append(',')
-            .Append(Field((item.Created ?? _clock.UtcNow).ToString("o", CultureInfo.InvariantCulture))).Append(',')
-            .Append(Field(string.Join("; ", item.Labels))).Append(',')
-            .Append(Field(string.Join("; ", item.Components))).Append(',')
-            .Append(Field(item.Parent?.Value ?? ""))
+        sb.Append(CsvCell.Escape(item.Key.Value)).Append(',')
+            .Append(CsvCell.Escape(item.Summary)).Append(',')
+            .Append(CsvCell.Escape(item.Description ?? "")).Append(',')
+            .Append(CsvCell.Escape(item.IssueType)).Append(',')
+            .Append(CsvCell.Escape(item.Status)).Append(',')
+            .Append(CsvCell.Escape((item.Created ?? _clock.UtcNow).ToString("o", CultureInfo.InvariantCulture))).Append(',')
+            .Append(CsvCell.Escape(string.Join("; ", item.Labels))).Append(',')
+            .Append(CsvCell.Escape(string.Join("; ", item.Components))).Append(',')
+            .Append(CsvCell.Escape(item.Parent?.Value ?? ""))
             .Append('\n');
 
         await File.AppendAllTextAsync(_filePath, sb.ToString(), cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Quotes a field per RFC 4180 when it contains a comma, quote, or line break.</summary>
-    private static string Field(string value)
-    {
-        if (value.IndexOfAny([',', '"', '\r', '\n']) < 0)
-        {
-            return value;
-        }
-
-        return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 }

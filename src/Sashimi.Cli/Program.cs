@@ -4,6 +4,8 @@ using Sashimi.Core.Export;
 using Sashimi.Core.Forecasting;
 using Sashimi.Core.Workflow;
 using Sashimi.Cli;
+using Sashimi.Core.Rovo;
+using Sashimi.Core.Ticketing.Jira;
 using Spectre.Console;
 
 Banner.PrintIfInteractive();
@@ -23,6 +25,9 @@ var backlog = OptionValue(args, "--backlog");
 if (backlog is not null)
 {
     options = options with { Source = TicketSource.Excel, BacklogFile = backlog };
+    // The MCP server that ask and slice start reads these, so it sees the same backlog.
+    Environment.SetEnvironmentVariable("SASHIMI_BACKLOG_FILE", Path.GetFullPath(backlog));
+    Environment.SetEnvironmentVariable("SASHIMI_TICKET_SOURCE", "excel");
 }
 
 var services = new ServiceCollection().AddSashimi(options).BuildServiceProvider();
@@ -31,7 +36,12 @@ var runner = new CliRunner(
     services.GetRequiredService<IWorkflowEngine>(),
     services.GetRequiredService<IForecastService>(),
     services.GetRequiredService<ReportExportService>(),
-    options.StateRoot);
+    options.StateRoot,
+    assistant: new AssistantCommands(
+        options,
+        new McpConfigManager(),
+        services.GetRequiredService<IRovoClient>(),
+        services.GetRequiredService<BacklogPuller>()));
 
 // Typed one-shot ('sashimi status PROJ-1') keeps working for scripts. Bare 'sashimi' in a real
 // terminal drops into a REPL instead of printing usage-and-exit, so you don't relaunch the process (and
@@ -41,18 +51,29 @@ if (args.Length == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirecte
     return await RunReplAsync(runner);
 }
 
-return await runner.RunAsync(args, Console.Out, Console.Error);
+return await runner.RunAsync(StripSlash(args), Console.Out, Console.Error);
+
+static string[] StripSlash(string[] args) =>
+    args.Length > 0 && args[0].StartsWith('/') ? [args[0][1..], .. args[1..]] : args;
 
 static async Task<int> RunReplAsync(CliRunner runner)
 {
+    CancellationTokenSource? running = null;
     Console.CancelKeyPress += (_, e) =>
     {
         e.Cancel = true;
+        if (running is { } current)
+        {
+            // Cancels the question or check in progress. During 'slice' the agent handles Ctrl+C itself.
+            current.Cancel();
+            return;
+        }
+
         Console.WriteLine();
         Environment.Exit(0);
     };
 
-    AnsiConsole.MarkupLine("[grey]Interactive mode — type a command (e.g. 'status PROJ-123'), 'help', or 'exit'.[/]");
+    AnsiConsole.MarkupLine("[grey]Ask a question (try 'how do you estimate?'), or type a command: /dashboard, /health, /new, help, exit.[/]");
     Console.WriteLine();
 
     while (true)
@@ -65,18 +86,36 @@ static async Task<int> RunReplAsync(CliRunner runner)
             return 0;
         }
 
-        line = line.Trim();
-        if (line.Length == 0)
+        var (action, text) = ReplRouter.Route(line);
+        switch (action)
         {
-            continue;
+            case ReplAction.Nothing:
+                continue;
+            case ReplAction.Exit:
+                return 0;
+            case ReplAction.NewConversation:
+                runner.NewConversation();
+                Console.WriteLine("Started a new conversation.");
+                break;
+            default:
+                // A question is passed whole, so quotes and apostrophes in it survive.
+                string[] args = action == ReplAction.Question ? ["ask", text] : [.. ReplTokenizer.Tokenize(text)];
+                using (var source = new CancellationTokenSource())
+                {
+                    running = source;
+                    try
+                    {
+                        await runner.RunAsync(args, Console.Out, Console.Error, source.Token);
+                    }
+                    finally
+                    {
+                        running = null;
+                    }
+                }
+
+                break;
         }
 
-        if (line is "exit" or "quit")
-        {
-            return 0;
-        }
-
-        await runner.RunAsync(ReplTokenizer.Tokenize(line), Console.Out, Console.Error);
         Console.WriteLine();
     }
 }
@@ -94,7 +133,8 @@ static void ApplyRegisteredMcpDefaults()
         return;
     }
 
-    foreach (var key in new[] { "SASHIMI_STATE_ROOT", "SASHIMI_BACKLOG_FILE", "SASHIMI_TICKET_SOURCE" })
+    // The token is excluded: it comes from the secret store, never from mcp.json.
+    foreach (var key in McpConfigManager.KnownConfigKeys.Where(k => k != "ATLASSIAN_API_TOKEN"))
     {
         if (registered.TryGetValue(key, out var value) && Environment.GetEnvironmentVariable(key) is null)
         {

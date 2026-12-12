@@ -61,6 +61,37 @@ public sealed class JiraRovoGateway
         }
     }
 
+    /// <summary>One page of a search, with the token for the next one (null on the last page).</summary>
+    public async Task<(IReadOnlyList<Ticket> Tickets, string? NextPageToken)> SearchPageAsync(
+        string jql, int pageSize, string? pageToken, CancellationToken cancellationToken = default)
+    {
+        var map = await ResolveMapAsync(cancellationToken).ConfigureAwait(false);
+        var args = NewArgs();
+        args["jql"] = jql;
+        args["maxResults"] = pageSize;
+        args["fields"] = new[]
+        {
+            "summary", "description", "issuetype", "status", "labels", "components", "assignee",
+            "reporter", "created", "resolutiondate", "parent", "subtasks",
+        };
+        if (pageToken is not null)
+        {
+            args["nextPageToken"] = pageToken;
+        }
+
+        var result = await _client.CallToolAsync(map.SearchIssues, args, cancellationToken).ConfigureAwait(false);
+        EnsureSuccess(result, "search issues");
+
+        try
+        {
+            return (JiraIssueJsonParser.ParseSearch(result.Text), JiraIssueJsonParser.ParseNextPageToken(result.Text));
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or FormatException)
+        {
+            throw new RovoException("Could not parse the Rovo search response.", ex);
+        }
+    }
+
     private Dictionary<string, object?> NewArgs()
     {
         var args = new Dictionary<string, object?>(StringComparer.Ordinal);

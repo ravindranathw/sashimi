@@ -83,7 +83,11 @@ public sealed class McpConfigManager
 
         try
         {
-            File.Copy(backlogFile, dest, overwrite: true);
+            // A file already in the data folder (e.g. one 'pull' wrote) cannot be copied onto itself.
+            if (!string.Equals(Path.GetFullPath(backlogFile), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+            {
+                File.Copy(backlogFile, dest, overwrite: true);
+            }
         }
         catch (IOException ex)
         {
@@ -98,6 +102,9 @@ public sealed class McpConfigManager
         env["SASHIMI_TICKET_SOURCE"] = "excel";
 
         await SaveAsync(json);
+        // Keep this process in step, so later questions in the same prompt use the new backlog.
+        Environment.SetEnvironmentVariable("SASHIMI_BACKLOG_FILE", Path.GetFullPath(dest));
+        Environment.SetEnvironmentVariable("SASHIMI_TICKET_SOURCE", "excel");
         output.WriteLine($"Updated SASHIMI_BACKLOG_FILE in {_mcpConfigPath}");
         return 0;
     }
@@ -130,6 +137,24 @@ public sealed class McpConfigManager
                 .ToDictionary(kv => kv.Key, kv => kv.Value!.GetValue<string>(), StringComparer.Ordinal);
         }
         catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The registered server executable, or null when nothing is registered.</summary>
+    public string? TryReadRegisteredCommand()
+    {
+        if (!File.Exists(_mcpConfigPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonNode.Parse(File.ReadAllText(_mcpConfigPath))?["servers"]?["sashimi"]?["command"]?.GetValue<string>();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return null;
         }

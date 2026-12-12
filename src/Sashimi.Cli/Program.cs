@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Sashimi.Core.Composition;
 using Sashimi.Core.Export;
@@ -7,6 +8,10 @@ using Sashimi.Cli;
 using Sashimi.Core.Rovo;
 using Sashimi.Core.Ticketing.Jira;
 using Spectre.Console;
+
+// Windows consoles often start on a legacy code page, which prints Japanese (and ✓) as '?'.
+// This must happen before anything is written.
+Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
 Banner.PrintIfInteractive();
 

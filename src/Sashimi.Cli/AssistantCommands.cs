@@ -137,7 +137,7 @@ public sealed class AssistantCommands
         return 0;
     }
 
-    private static readonly Color ReplyColor = new(231, 84, 128); // dark pink
+    private static readonly Color ReplyColor = new(224, 160, 96); // soft orange
 
     /// <summary>Colours the reply in a terminal. Redirected or captured output stays plain text.</summary>
     private static void WriteReply(TextWriter output, string answer)

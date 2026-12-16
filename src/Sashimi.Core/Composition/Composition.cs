@@ -7,6 +7,7 @@ using Sashimi.Core.Persistence;
 using Sashimi.Core.Planning;
 using Sashimi.Core.Refinement;
 using Sashimi.Core.Rovo;
+using Sashimi.Core.Settings;
 using Sashimi.Core.Ticketing;
 using Sashimi.Core.Ticketing.Excel;
 using Sashimi.Core.Ticketing.Jira;
@@ -102,6 +103,7 @@ public static class Composition
             sp.GetRequiredService<CycleTimePointEstimator>()));
 
         // Planning + forecasting.
+        services.AddSingleton<ISashimiSettings>(_ => new FileSashimiSettings(options.StateRoot));
         services.AddSingleton<IPlanningService, PlanningService>();
         services.AddSingleton<IForecaster>(_ => new MonteCarloForecaster(new SystemRandomSource()));
         services.AddSingleton(_ => new ReconciledForecaster(new SystemRandomSource()));
@@ -115,7 +117,8 @@ public static class Composition
             sp.GetRequiredService<SprintCutLineForecaster>(),
             sp.GetRequiredService<CycleTimePointEstimator>(),
             sp.GetRequiredService<IClock>(),
-            sp.GetService<IReferenceClassProvider>()));
+            sp.GetService<IReferenceClassProvider>(),
+            sp.GetRequiredService<ISashimiSettings>()));
 
         // Export.
         services.AddSingleton(_ => ReportExportService.CreateDefault());

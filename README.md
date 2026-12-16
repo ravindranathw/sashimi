@@ -102,7 +102,7 @@ flowchart TD
 5. **Propose stories** — **thin vertical slices**: each a single customer-facing capability across whatever layers it needs (REST + shell + UI, not a technical layer on its own), ≤1–3 days, ordered by value. Each gets a size flag and split suggestions from a cycle-time heuristic.
 6. **Acceptance criteria** + **three-amigos** refine/verify loop.
 7. **Accept** stories (blocked until criteria verified and questions resolved).
-8. **Forecast** — check recent-window throughput (enough data? new team? bursty?), reconcile the inside + outside scope views into a **single** Monte Carlo → P50/P85/P95 working days / dates (or "how many by a date"), and derive the **sprint cut-line** (see below).
+8. **Forecast (optional, off by default)** — slicing is the product; the agent asks "do you also want me to forecast this?" and only forecasts on a yes. Turn it on for good with `sashimi config set FORECASTING on` (the dashboard shows the current setting). Check recent-window throughput (enough data? new team? bursty?), reconcile the inside + outside scope views into a **single** Monte Carlo → P50/P85/P95 working days / dates (or "how many by a date"), and derive the **sprint cut-line** (see below).
 9. *(estimates mode)* **Estimate points** — 1–3 per story.
 10. **Export** the plan to a document.
 

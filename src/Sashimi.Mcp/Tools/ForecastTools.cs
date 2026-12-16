@@ -3,6 +3,7 @@ using System.Globalization;
 using ModelContextProtocol.Server;
 using Sashimi.Core.Domain;
 using Sashimi.Core.Forecasting;
+using Sashimi.Core.Settings;
 using Sashimi.Core.Workflow;
 
 namespace Sashimi.Mcp.Tools;
@@ -11,8 +12,31 @@ namespace Sashimi.Mcp.Tools;
 [McpServerToolType]
 public static class ForecastTools
 {
+    [McpServerTool(Name = "sashimi_set_forecasting")]
+    [Description("Switch forecasting on or off for every epic. It is OFF by default, and slicing never needs it. " +
+                 "Before enabling, ASK the user \"Do you want me to forecast this too?\" and pass userAgreed:true " +
+                 "only if they said yes. Turning it off needs no question.")]
+    public static async Task<object> SetForecastingAsync(
+        ISashimiSettings settings,
+        McpServer server,
+        [Description("true to allow forecasts, false to switch them off.")] bool enabled,
+        [Description("true only if the user said yes to forecasting in this conversation.")] bool userAgreed = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (enabled && !settings.ForecastingEnabled
+            && !await HumanConfirmation.AskYesNoAsync(
+                server, "Allow sashimi to produce forecasts?", userAgreed, cancellationToken).ConfigureAwait(false))
+        {
+            throw new ModelContextProtocol.McpException(
+                "Forecasting stays off: the user has not agreed. Ask them first, then call again with userAgreed:true.");
+        }
+
+        await settings.SetForecastingAsync(enabled, cancellationToken).ConfigureAwait(false);
+        return new { forecastingEnabled = settings.ForecastingEnabled };
+    }
+
     [McpServerTool(Name = "sashimi_forecast")]
-    [Description("Produce an empirical, probabilistic forecast (P50/P85/P95) from story-count throughput " +
+    [Description("Only when forecasting is on (see sashimi_set_forecasting; ask the user first). Produce an empirical, probabilistic forecast (P50/P85/P95) from story-count throughput " +
                  "and a Monte Carlo bootstrap over similar past work. mode: 'when' or 'howmany'. Never hours.")]
     public static async Task<StateView> ForecastAsync(
         IForecastService forecasting,

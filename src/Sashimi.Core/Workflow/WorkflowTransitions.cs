@@ -64,7 +64,9 @@ public static class WorkflowTransitions
         Phase.StoriesProposed => "Draft acceptance criteria with sashimi_set_acceptance_criteria.",
         Phase.AcceptanceCriteriaDrafted => "Run the three-amigos review (sashimi_refine_story / sashimi_verify_criterion).",
         Phase.InThreeAmigosReview => "Refine until satisfied, then accept stories with sashimi_accept_story.",
-        Phase.StoriesAccepted => "Produce the empirical forecast with sashimi_forecast.",
+        Phase.StoriesAccepted => "Slicing is done. Ask the user: \"Do you also want me to forecast this?\" " +
+            "Yes: if forecasting is off, switch it on with sashimi_set_forecasting(enabled:true), then run " +
+            "sashimi_forecast. No: skip the forecast and export with sashimi_export.",
         Phase.Forecasted => estimatesMode
             ? "Estimates mode is ON for this epic — assign points now with sashimi_estimate_points " +
               "before exporting. Do not skip this: the user opted into estimates mode, so it is required " +

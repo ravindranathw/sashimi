@@ -46,7 +46,7 @@ public static class SashimiGuide
         6. Write testable acceptance criteria.
         7. Three-amigos review: developer, product owner and tester viewpoints, adopted by one agent.
         8. Accept stories. Blocked until criteria are verified and questions are resolved.
-        9. Forecast. 10. Optionally assign points. 11. Export.
+        9. Forecast, only if the user wants it: forecasting is off by default (sashimi config set FORECASTING on, shown on the dashboard); the agent asks first. 10. Optionally assign points. 11. Export.
         The user is asked at the checkpoints; nothing is decided silently.
 
         ## Story flags

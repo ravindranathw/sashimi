@@ -1,5 +1,6 @@
 using Sashimi.Core.Domain;
 using Sashimi.Core.Persistence;
+using Sashimi.Core.Settings;
 using Sashimi.Core.Workflow;
 
 namespace Sashimi.Cli;
@@ -22,6 +23,7 @@ public static class Dashboard
         var standalone = Directory.Exists(storiesFolder) ? Directory.GetDirectories(storiesFolder).Length : 0;
         var stories = states.SelectMany(s => s.Stories).ToList();
 
+        output.WriteLine($"Forecasting          {(new FileSashimiSettings(stateRoot).ForecastingEnabled ? "on" : "off (slicing only; ask the agent or run: sashimi config set FORECASTING on)")}");
         output.WriteLine($"Epics planned        {states.Count}");
         output.WriteLine($"  sliced             {states.Count(s => s.Stories.Count > 0)}");
         output.WriteLine($"  forecast           {states.Count(s => s.Forecast is not null)}");

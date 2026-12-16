@@ -1,3 +1,4 @@
+using Sashimi.Core.Settings;
 using Sashimi.Core.Domain;
 using Sashimi.Core.Export;
 using Sashimi.Core.Forecasting;
@@ -190,6 +191,7 @@ public sealed class CliRunner
         {
             case "list":
             case null:
+                output.WriteLine($"{"FORECASTING",-24} {(new FileSashimiSettings(_stateRoot).ForecastingEnabled ? "on" : "off")}");
                 return _mcpConfig.ConfigList(output, error);
 
             case "get":
@@ -198,6 +200,12 @@ public sealed class CliRunner
                 {
                     error.WriteLine("error: config get requires a key, e.g. sashimi config get SASHIMI_STATE_ROOT");
                     return 1;
+                }
+
+                if (IsForecastingKey(getKey))
+                {
+                    output.WriteLine(new FileSashimiSettings(_stateRoot).ForecastingEnabled ? "on" : "off");
+                    return 0;
                 }
 
                 return _mcpConfig.ConfigGet(getKey, output, error);
@@ -214,6 +222,20 @@ public sealed class CliRunner
                 {
                     error.WriteLine("error: config set requires a key and a value, e.g. sashimi config set SASHIMI_DRAFT_PREFIX FOO");
                     return 1;
+                }
+
+                if (IsForecastingKey(setArgs[0]))
+                {
+                    if (!FileSashimiSettings.TryParseSwitch(setArgs[1], out var forecasting))
+                    {
+                        error.WriteLine("error: FORECASTING takes on or off, e.g. sashimi config set FORECASTING on");
+                        return 1;
+                    }
+
+                    // Read on every call by the server, so there is nothing to restart.
+                    await new FileSashimiSettings(_stateRoot).SetForecastingAsync(forecasting);
+                    output.WriteLine($"Forecasting is now {(forecasting ? "on" : "off")}.");
+                    return 0;
                 }
 
                 return await _mcpConfig.ConfigSetAsync(setArgs[0], setArgs[1], output, error);
@@ -233,6 +255,9 @@ public sealed class CliRunner
                 return 2;
         }
     }
+
+    private static bool IsForecastingKey(string key) =>
+        string.Equals(key, "FORECASTING", StringComparison.OrdinalIgnoreCase);
 
     private static int Unknown(string command, TextWriter error)
     {

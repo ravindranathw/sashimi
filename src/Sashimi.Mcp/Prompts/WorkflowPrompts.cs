@@ -30,8 +30,12 @@ public static class WorkflowPrompts
         7. Three-amigos — loop sashimi_refine_story / sashimi_verify_criterion until each story is
            satisfactory (see sashimi_three_amigos).
         8. sashimi_accept_story — blocked until criteria are verified and questions resolved.
-        9. sashimi_forecast — probabilistic forecast (see sashimi_forecast_explainer for the
-           data-sufficiency checks and how to present it).
+        9. FORECAST IS OPTIONAL AND OFF BY DEFAULT. Slicing is the product; a forecast is an extra. When
+           the stories are accepted, ask: "Do you also want me to forecast this?" Do not forecast unasked.
+           Yes: sashimi_set_forecasting(enabled:true) if it is off, then sashimi_forecast (see
+           sashimi_forecast_explainer for the data-sufficiency checks and how to present it). No: skip
+           straight to export. If sashimi_forecast says forecasting is switched off, that is your cue to ask,
+           not to work around it. Never switch it on without the user saying yes.
         10. sashimi_estimate_points — run only if `estimatesMode` is true (read the flag on the response;
             don't infer from memory). Turn on with sashimi_set_estimates_mode(enabled:true) if the user
             wants it, no restart needed. 1-3 points, never hours.

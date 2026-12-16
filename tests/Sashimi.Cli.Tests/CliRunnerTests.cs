@@ -178,6 +178,31 @@ public class CliRunnerTests : IDisposable
         Assert.Contains("install.ps1", err, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Config_set_forecasting_switches_it_without_needing_mcp_json_and_shows_in_dashboard()
+    {
+        var runner = new CliRunner(
+            _engine, _forecasting, ReportExportService.CreateDefault(), _root,
+            new McpConfigManager(Path.Combine(_root, "no-such-mcp.json")));
+
+        var (offCode, offOut, _) = await RunWithAsync(runner, "dashboard");
+        Assert.Equal(0, offCode);
+        Assert.Contains("Forecasting          off", offOut, StringComparison.Ordinal);
+
+        var (setCode, _, _) = await RunWithAsync(runner, "config", "set", "FORECASTING", "on");
+        Assert.Equal(0, setCode);
+
+        var (_, getOut, _) = await RunWithAsync(runner, "config", "get", "FORECASTING");
+        Assert.Equal("on", getOut.Trim());
+
+        var (_, onOut, _) = await RunWithAsync(runner, "dashboard");
+        Assert.Contains("Forecasting          on", onOut, StringComparison.Ordinal);
+
+        var (badCode, _, badErr) = await RunWithAsync(runner, "config", "set", "FORECASTING", "maybe");
+        Assert.Equal(1, badCode);
+        Assert.Contains("on or off", badErr, StringComparison.Ordinal);
+    }
+
     // Deeper McpConfigManager behavior (round-trip, secret storage, legacy-plaintext scrubbing, etc.) is
     // covered directly against the manager in McpConfigManagerTests.cs. These stay at the CliRunner level
     // to prove the "config" subcommand's own arg-parsing/dispatch wiring.

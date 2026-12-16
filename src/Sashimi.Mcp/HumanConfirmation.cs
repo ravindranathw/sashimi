@@ -42,4 +42,36 @@ public static class HumanConfirmation
             throw new McpException("The override was not confirmed; nothing was changed.");
         }
     }
+
+    /// <summary>
+    /// Asks the person to switch something on. Returns true only when they said yes. A client that cannot ask
+    /// returns <paramref name="modelAskedUser"/>, which is the model's own statement that it asked in chat.
+    /// </summary>
+    public static async Task<bool> AskYesNoAsync(
+        McpServer? server, string question, bool modelAskedUser, CancellationToken cancellationToken)
+    {
+        if (server?.ClientCapabilities?.Elicitation is null)
+        {
+            return modelAskedUser;
+        }
+
+        var reply = await server.ElicitAsync(
+            new ElicitRequestParams
+            {
+                Message = question,
+                RequestedSchema = new ElicitRequestParams.RequestSchema
+                {
+                    Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>
+                    {
+                        ["confirm"] = new ElicitRequestParams.BooleanSchema { Title = "Yes" },
+                    },
+                },
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return reply.IsAccepted
+            && reply.Content is not null
+            && reply.Content.TryGetValue("confirm", out var value)
+            && value.ValueKind == JsonValueKind.True;
+    }
 }

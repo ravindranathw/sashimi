@@ -2,6 +2,7 @@ using System.Text;
 using Sashimi.Core.Domain;
 using Sashimi.Core.Persistence;
 using Sashimi.Core.Planning;
+using Sashimi.Core.Settings;
 using Sashimi.Core.Ticketing;
 using Sashimi.Core.Workflow;
 
@@ -52,6 +53,7 @@ public sealed class ForecastService : IForecastService
     private readonly CycleTimePointEstimator _points;
     private readonly IClock _clock;
     private readonly IReferenceClassProvider? _referenceClass;
+    private readonly ISashimiSettings? _settings;
 
     public ForecastService(
         IWorkflowEngine engine,
@@ -60,7 +62,8 @@ public sealed class ForecastService : IForecastService
         SprintCutLineForecaster sprintCutLine,
         CycleTimePointEstimator points,
         IClock? clock = null,
-        IReferenceClassProvider? referenceClass = null)
+        IReferenceClassProvider? referenceClass = null,
+        ISashimiSettings? settings = null)
     {
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _forecaster = forecaster ?? throw new ArgumentNullException(nameof(forecaster));
@@ -69,12 +72,14 @@ public sealed class ForecastService : IForecastService
         _points = points ?? throw new ArgumentNullException(nameof(points));
         _clock = clock ?? SystemClock.Instance;
         _referenceClass = referenceClass;
+        _settings = settings;
     }
 
     public async Task<EpicState> ForecastAsync(
         IssueKey key, ForecastRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RequireForecasting();
 
         var state = await _engine.ResumeAsync(key, cancellationToken).ConfigureAwait(false);
         var startDate = request.StartDate ?? _clock.UtcNow;
@@ -173,8 +178,18 @@ public sealed class ForecastService : IForecastService
         return comparable.Select(e => e.StoryCount).Where(c => c > 0).ToList();
     }
 
+    /// <summary>No settings wired (tests, embedding) means forecasting is allowed; the server always wires them.</summary>
+    private void RequireForecasting()
+    {
+        if (_settings is { ForecastingEnabled: false })
+        {
+            throw new ForecastingDisabledException();
+        }
+    }
+
     public async Task<EpicState> EstimatePointsAsync(IssueKey key, CancellationToken cancellationToken = default)
     {
+        RequireForecasting();
         var state = await _engine.ResumeAsync(key, cancellationToken).ConfigureAwait(false);
         if (!state.EstimatesMode)
         {

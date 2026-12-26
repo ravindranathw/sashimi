@@ -1,0 +1,38 @@
+﻿Issue key,Summary,Issue Type,Status,Status Category,Created,Resolved,Started,Assignee,Reporter,Parent,Labels,Components,Description
+SHOP-1,Customer login and account,Epic,Done,Done,09/Jul/26 9:00 AM,19/Aug/26 9:00 AM,11/Jul/26 9:00 AM,Chloe Nguyen,Mia Okafor,,,Customer account area,As the business we want customer login and account so customers can buy without help.
+SHOP-11,Sign in with email and password,Story,Done,Done,10/Jul/26 9:00 AM,17/Jul/26 9:00 AM,14/Jul/26 9:00 AM,Aiko Tanaka,Mia Okafor,SHOP-1,,Customer account area,As a customer I can: sign in with email and password.
+SHOP-12,Reset a forgotten password,Story,Done,Done,15/Jul/26 9:00 AM,20/Jul/26 9:00 AM,19/Jul/26 9:00 AM,Chloe Nguyen,Mia Okafor,SHOP-1,,Customer account area,As a customer I can: reset a forgotten password.
+SHOP-13,Sign in with Google,Story,Done,Done,22/Jul/26 9:00 AM,27/Jul/26 9:00 AM,26/Jul/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-1,,Customer account area,As a customer I can: sign in with google.
+SHOP-14,See order history,Story,Done,Done,25/Jul/26 9:00 AM,30/Jul/26 9:00 AM,29/Jul/26 9:00 AM,Aiko Tanaka,Mia Okafor,SHOP-1,,Customer account area,As a customer I can: see order history.
+SHOP-15,Update delivery address,Story,Done,Done,31/Jul/26 9:00 AM,07/Aug/26 9:00 AM,04/Aug/26 9:00 AM,Aiko Tanaka,Mia Okafor,SHOP-1,,Customer account area,As a customer I can: update delivery address.
+SHOP-16,Delete my account,Story,Done,Done,04/Aug/26 9:00 AM,09/Aug/26 9:00 AM,08/Aug/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-1,,Customer account area,As a customer I can: delete my account.
+SHOP-2,Product search,Epic,Done,Done,27/Jul/26 9:00 AM,31/Aug/26 9:00 AM,29/Jul/26 9:00 AM,Dev Patel,Mia Okafor,,,Search the catalogue,As the business we want product search so customers can buy without help.
+SHOP-17,Search by product name,Story,Done,Done,09/Aug/26 9:00 AM,14/Aug/26 9:00 AM,13/Aug/26 9:00 AM,Ben Carter,Mia Okafor,SHOP-2,,Search the catalogue,As a customer I can: search by product name.
+SHOP-18,Filter results by category,Story,Done,Done,16/Aug/26 9:00 AM,21/Aug/26 9:00 AM,20/Aug/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-2,,Search the catalogue,As a customer I can: filter results by category.
+SHOP-19,Sort results by price,Story,Done,Done,21/Aug/26 9:00 AM,28/Aug/26 9:00 AM,25/Aug/26 9:00 AM,Aiko Tanaka,Mia Okafor,SHOP-2,,Search the catalogue,As a customer I can: sort results by price.
+SHOP-20,Show 'no results' suggestions,Story,Done,Done,24/Aug/26 9:00 AM,29/Aug/26 9:00 AM,28/Aug/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-2,,Search the catalogue,As a customer I can: show 'no results' suggestions.
+SHOP-21,Remember recent searches,Story,Done,Done,29/Aug/26 9:00 AM,04/Sep/26 9:00 AM,02/Sep/26 9:00 AM,Dev Patel,Mia Okafor,SHOP-2,,Search the catalogue,As a customer I can: remember recent searches.
+SHOP-3,Checkout with card payments,Epic,Done,Done,11/Aug/26 9:00 AM,27/Sep/26 9:00 AM,13/Aug/26 9:00 AM,Ben Carter,Mia Okafor,,,Pay for an order,As the business we want checkout with card payments so customers can buy without help.
+SHOP-22,Add item to basket,Story,Done,Done,05/Sep/26 9:00 AM,10/Sep/26 9:00 AM,09/Sep/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: add item to basket.
+SHOP-23,Pay by card,Story,Done,Done,09/Sep/26 9:00 AM,15/Sep/26 9:00 AM,13/Sep/26 9:00 AM,Aiko Tanaka,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: pay by card.
+SHOP-24,Show order confirmation,Story,Done,Done,15/Sep/26 9:00 AM,21/Sep/26 9:00 AM,19/Sep/26 9:00 AM,Chloe Nguyen,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: show order confirmation.
+SHOP-25,Email a receipt,Story,Done,Done,18/Sep/26 9:00 AM,23/Sep/26 9:00 AM,22/Sep/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: email a receipt.
+SHOP-26,Apply a discount code,Story,Done,Done,23/Sep/26 9:00 AM,29/Sep/26 9:00 AM,27/Sep/26 9:00 AM,Dev Patel,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: apply a discount code.
+SHOP-27,Save card for next time,Story,Done,Done,30/Sep/26 9:00 AM,07/Oct/26 9:00 AM,04/Oct/26 9:00 AM,Chloe Nguyen,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: save card for next time.
+SHOP-28,Handle declined cards,Story,Done,Done,04/Oct/26 9:00 AM,12/Oct/26 9:00 AM,08/Oct/26 9:00 AM,Chloe Nguyen,Mia Okafor,SHOP-3,,Pay for an order,As a customer I can: handle declined cards.
+SHOP-4,Wishlist,Epic,Done,Done,01/Sep/26 9:00 AM,30/Sep/26 9:00 AM,03/Sep/26 9:00 AM,Chloe Nguyen,Mia Okafor,,,Save products for later,As the business we want wishlist so customers can buy without help.
+SHOP-29,Add product to wishlist,Story,Done,Done,08/Oct/26 9:00 AM,14/Oct/26 9:00 AM,12/Oct/26 9:00 AM,Ben Carter,Mia Okafor,SHOP-4,,Save products for later,As a customer I can: add product to wishlist.
+SHOP-30,Remove product from wishlist,Story,Done,Done,13/Oct/26 9:00 AM,19/Oct/26 9:00 AM,17/Oct/26 9:00 AM,Elena Rossi,Mia Okafor,SHOP-4,,Save products for later,As a customer I can: remove product from wishlist.
+SHOP-31,Share my wishlist by link,Story,Done,Done,19/Oct/26 9:00 AM,26/Oct/26 9:00 AM,23/Oct/26 9:00 AM,Dev Patel,Mia Okafor,SHOP-4,,Save products for later,As a customer I can: share my wishlist by link.
+SHOP-32,Move wishlist item to basket,Story,Done,Done,24/Oct/26 9:00 AM,29/Oct/26 9:00 AM,28/Oct/26 9:00 AM,Aiko Tanaka,Mia Okafor,SHOP-4,,Save products for later,As a customer I can: move wishlist item to basket.
+SHOP-101,Order tracking and delivery updates,Epic,To Do,To Do,02/Dec/26 9:00 AM,,,Dev Patel,Mia Okafor,,,Delivery,"Customers keep emailing support asking where their parcel is. We want them to see the status of an order and get told when it ships and arrives.
+
+In scope: web only, courier integration with one carrier (Royal Mail). Out of scope: returns, international orders.
+
+Open: do we notify by email, SMS or both?"
+SHOP-102,Product reviews and ratings,Epic,To Do,To Do,13/Dec/26 9:00 AM,,,Chloe Nguyen,Mia Okafor,,,Reviews,"Shoppers want to read and leave reviews. Only people who bought the product can review. Moderation is needed before a review is public.
+
+Success: reviews visible on product page, average star rating in search results."
+SHOP-103,Gift cards,Epic,To Do,To Do,14/Dec/26 9:00 AM,,,Dev Patel,Mia Okafor,,,Payments,"Sell digital gift cards that can be used at checkout. Buyer picks an amount, recipient gets a code by email. Balance can be split over several orders."
+SHOP-104,Admin sales dashboard,Epic,To Do,To Do,05/Dec/26 9:00 AM,,,Aiko Tanaka,Mia Okafor,,,Admin,"Store managers want a page showing sales per day, best-selling products and low stock. Just enough to stop them asking engineering for spreadsheets."
+SHOP-110,Fix typo on delivery page,Bug,To Do,To Do,23/Dec/26 9:00 AM,,,Ben Carter,Mia Okafor,,,Delivery,The word 'dispatched' is misspelled.
